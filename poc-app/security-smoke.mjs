@@ -11,6 +11,10 @@ if ([writer, reader, reviewer].some((value) => !value) || new Set([writer, reade
 const gateway = 'http://127.0.0.1:18792';
 const collection = 'http://127.0.0.1:18822/video-jobs';
 const video = `${collection}/${id}`;
+const existing = await fetch(video, { headers: { authorization: `Bearer ${reader}` } });
+if (!existing.ok || (await existing.json()).status !== 'APPROVED') {
+  throw new Error('Use a job that has already been approved for the permission test');
+}
 const checks = [
   ['anonymous Gateway tool', `${gateway}/tools/invoke`, 'POST', undefined, 401],
   ['anonymous video read', video, 'GET', undefined, 401],

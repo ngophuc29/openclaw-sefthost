@@ -17,13 +17,13 @@ const product = second
       title: 'Đèn bàn L-02',
       description: 'Đèn bàn L-02 màu trắng, công suất năm oát, dùng trên bàn làm việc.',
       visualBrief: 'A small white desk lamp with a rounded shade and simple base, on a minimalist office desk.',
-      narration: ['Đèn bàn L không hai màu trắng, công suất năm oát.', 'Xem thông tin đèn bàn dùng tại góc làm việc.'],
+      narration: ['Đèn bàn mẫu L-02. Màu trắng, công suất năm oát.', 'Xem thông tin đèn bàn dùng tại góc làm việc.'],
     }
   : {
       title: 'Bình giữ nhiệt S-01',
       description: 'Bình giữ nhiệt S-01 màu bạc, dung tích 500 ml, dùng tại văn phòng.',
       visualBrief: 'One upright silver stainless steel tumbler, a clean catalog product shot with a plain studio background.',
-      narration: ['Bình giữ nhiệt S không một, dung tích năm trăm mi li lít.', 'Bình màu bạc. Xem thông tin sản phẩm.'],
+      narration: ['Bình giữ nhiệt S không một, dung tích năm trăm mi li lít.', 'Phiên bản này có màu bạc ánh kim. Xem thông tin sản phẩm.'],
     };
 const referenceAt = process.argv.indexOf('--reference');
 if (referenceAt !== -1) product.referenceImageBase64 = (await readFile(process.argv[referenceAt + 1])).toString('base64');
