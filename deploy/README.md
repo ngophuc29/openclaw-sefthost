@@ -85,7 +85,7 @@ node poc-app/provision-local.mjs wordpress
 
 Nếu dùng Ollama, tải hai model Qwen3 0.6B và 1.7B trước khi chọn `--local-models`. Trên máy giới hạn GPU, dùng 0.6B và chế độ `POC_AGENT_MODE=caption`. Chế độ này minh bạch dùng template kiểm tra trước cho năm kênh, bên cạnh câu nội dung và bước review chạy qua hai agent OpenClaw. Phiên bản local của NestJS cũng có thể chạy bằng `npm ci` và `npm run start` trong `poc-app`, sau đó kiểm tra bằng `node poc-app/smoke-local.mjs host` từ gốc project.
 
-Browser PoC có thể chạy riêng với profile `browser-poc`. Sau khi container Chromium sẵn sàng, thêm cờ `--browser` vào lệnh cấu hình. Profile `poc` chỉ mở các host test ghi trong allowlist. Gateway có thể cần khởi động lại sau khi đổi cấu hình browser. Lưu sample bằng lệnh `browser --browser-profile poc screenshot` và sao chép file từ container.
+Browser PoC chạy dưới profile `browser-poc`. Chromium chia sẻ namespace mạng của Gateway và CDP nghe ở `127.0.0.1:9222` bên trong namespace. Cổng CDP không publish ra host. Sau khi Chromium sẵn sàng, thêm cờ `--browser` vào lệnh cấu hình và áp dụng restart nếu CLI yêu cầu. Với tab mẫu đang mở, dùng `browser --browser-profile poc navigate http://poc-api:18820/healthz`, rồi dùng `snapshot` hoặc `screenshot`. Nếu Gateway được tạo lại, tạo lại container `poc-browser` để kết nối vào namespace mới. [Cấu hình browser OpenClaw](https://docs.openclaw.ai/tools/browser/configuration)
 
 ## Media cục bộ trên Windows
 
@@ -113,3 +113,17 @@ Khi cần thử luồng ghép/upload nhanh, đặt thêm `POC_ALLOW_VIDEO_FIXTUR
 Đối với luồng nội dung trên cùng API Windows, đặt `POC_CONTENT_CMS=1` để tự lưu bản Website vào WordPress bằng cùng tài khoản WordPress local. Chạy `node poc-app/smoke-local.mjs host`, `node poc-app/smoke-local.mjs host --second` và `node poc-app/smoke-local.mjs host --missing`. Hai brief đầy đủ phải trả bản nháp đủ kênh. Brief thiếu trả `NEEDS_INPUT` và `missingInfo`. Chạy `node --env-file=.env poc-app/close-draft.mjs host` để xác nhận phê duyệt bản nháp thứ nhất và đối chiếu receipt n8n.
 
 Khi Control UI cần đọc catalog hoặc trạng thái video của API Windows, xác nhận Docker truy cập được cổng API host rồi cấu hình lại MCP bằng `docker compose -f compose.yaml -f compose.integrations.yaml exec -T openclaw-gateway node /opt/poc/configure-gateway.mjs --host-api`. Đặt địa chỉ bind của API phù hợp với mạng Docker trên máy PoC. Kiểm tra policy mạng và dùng token riêng theo vai trò khi mở cổng API ngoài loopback.
+
+## Kiểm tra Custom Skill, giọng đọc và quyền local
+
+Custom Skill nhận mã catalog hoặc JSON brief. Khi nhắc `$campaign_content`, Content Agent gọi MCP `digitech__campaign_content` để validate brief và tạo preview năm kênh theo quy tắc. Model của bài thử là Qwen3 1.7B. Nội dung tự động vẫn có luồng Content Agent và Review Agent qua NestJS. [Custom Skills](https://docs.openclaw.ai/tools/skills)
+
+```powershell
+docker compose cp openclaw-poc/content-agent/skills/campaign-content/SKILL.md openclaw-gateway:/tmp/campaign-content-skill.md
+docker compose exec -T openclaw-gateway cp /tmp/campaign-content-skill.md /home/node/.openclaw/workspaces/content-agent/skills/campaign-content/SKILL.md
+node --env-file=.env poc-app/skill-smoke.mjs
+```
+
+Với giọng đọc, `POC_WHISPER_MODEL=large-v3-turbo` chọn ASR chất lượng cao hơn cho timestamp hậu kỳ. Đặt `POC_WHISPER_CACHE` tới thư mục cache tuyệt đối khi gọi renderer thủ công. `poc-app/verify-voice.py` đối chiếu mã sản phẩm, thông số và lời kêu gọi từ audio MP4 với script, đồng thời so thời điểm lời đọc với SRT. Truyền `--require` cho từng cụm từ đã xác nhận và dùng cùng FFmpeg/ffprobe như khi render. Script xác nhận ba tỷ lệ dùng cùng track audio. [Faster Whisper](https://github.com/SYSTRAN/faster-whisper)
+
+Chạy `docker compose exec openclaw-gateway node dist/index.js tui` để xác nhận phiên operator local kết nối Gateway, sau đó thoát TUI. Với browser profile đang hoạt động và ba token theo vai trò, chạy `node --env-file=.env poc-app/security-smoke.mjs <approved-video-job-id>`. Bài thử ghi audit sâu, xác nhận vai trò tạo/đọc/duyệt và kiểm tra một container ngoài namespace Gateway không truy cập được cổng CDP. [OpenClaw security audit](https://docs.openclaw.ai/gateway/security/audit-checks)

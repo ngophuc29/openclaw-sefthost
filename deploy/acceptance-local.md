@@ -2,6 +2,12 @@
 
 Môi trường Docker Desktop Linux trên Windows, OpenClaw 2026.12.16, Ollama Qwen3 0.6B cho demo cuối. Các bước media chạy trên RTX 3060 Laptop GPU 6 GB và các công cụ hậu kỳ trên máy host. Kết quả dưới đây dùng dữ liệu sản phẩm giả lập.
 
+## Kiểm thử bổ sung cho TC-02, TC-09 và TC-14
+
+- **TC-02.** Hai phiên OpenClaw dùng `$campaign_content` với Qwen3 1.7B. Brief kệ gỗ `POC-KE-03` gọi MCP và trả năm bản nháp qua kiểm tra schema. `POC-INCOMPLETE` trả `missingInfo` và mảng nháp rỗng. Trace lần lượt là `UI-96F2B9C8DB99` và `UI-6AB2C0834452`. Skill dùng quy tắc tạo nội dung của tool. Luồng Responses buộc model tự gọi function để sinh JSON từng trả `502`. Bằng chứng ở `artifacts/local-integrations/campaign-skill-acceptance.json`.
+- **TC-09.** Hai video được ghép lại với giọng Piper và timestamp tiếng Việt từ Whisper large-v3-turbo. ASR độc lập đọc từ track của MP4 cuối và nhận đúng các cụm bắt buộc, gồm tên sản phẩm, S-01/L-02, 500 ml/5 W, màu và CTA. Sai lệch lớn nhất giữa lời đọc và phụ đề là 209 ms cho bình và 162 ms cho đèn, dưới ngưỡng thử 450 ms. Ba tỷ lệ của từng video dùng cùng track AAC. Kết quả này xác nhận các cụm bắt buộc và timing bằng ASR. Transcript bình còn nhận từ “Phiên” thành “Viên”. Các file `voice-acceptance.json` nằm trong `artifacts/acceptance/voice-<jobId>/`. Bản dọc đã sửa lưu trên WordPress draft `29` và `32`, có preview MP4 mở được. Xem `artifacts/local-integrations/voice-cms-evidence.json`.
+- **TC-14.** Audit sâu sau khi operator local kết nối Gateway trả `0 critical`, `0 warning` và probe thành công. Đã tắt relay auth cũ và đưa CDP về loopback của Gateway. Chromium đọc được trang health NestJS qua profile `poc`; container API không truy cập được cổng CDP. Ba token tạo, đọc và duyệt được kiểm tra riêng. Bằng chứng ở `artifacts/local-integrations/security-acceptance.json` và `browser-openclaw-loopback.png`.
+
 ## Kiểm thử xuyên suốt sau cập nhật worker
 
 | Bài thử | Kết quả | Bằng chứng local |
@@ -20,9 +26,9 @@ Control UI gửi brief và hiển thị kết quả đèn bàn L-02. Backend xá
 
 Đầu ra từng job nằm ở `artifacts/jobs/video/<jobId>/`. `storyboard-agent.json` ghi prompt và lời đọc, `attempt-<n>.log` ghi renderer, `export-evidence.json` ghi kích thước và stream, `subtitles.srt` ghi timing, `preview-contact-sheet.png` hỗ trợ đối chiếu khung hình. Hai job giữ lời đọc từ brief xác thực và lấy mốc thời gian từ Whisper. Whisper Tiny vẫn nhận sai một số cụm tiếng Việt. Cảnh tham chiếu của đèn bàn làm mất hình dáng sản phẩm. Hai lượt bấm duyệt kiểm tra quyền và chuyển trạng thái API. Video WordPress giữ trạng thái draft.
 
-Đợt kiểm thử nội dung dùng Qwen3 0.6B để trả câu chứa dữ kiện đã xác minh và nhận xét, backend áp dụng template theo kênh. Gateway nhận diện skill. Ca cấu trúc `7732a7df360171521b240de4` trả HTTP `502` khi buộc agent gọi function. Probe tối giản qua Gateway cũng trả `502` với Qwen3 1.7B. Luồng caption vẫn tạo được nháp. TC-02 cần thêm bằng chứng model thực thi skill và sinh schema.
+Đợt kiểm thử nội dung ban đầu dùng Qwen3 0.6B để trả câu chứa dữ kiện đã xác minh và nhận xét, backend áp dụng template theo kênh. Gateway nhận diện skill. Ca cấu trúc `7732a7df360171521b240de4` trả HTTP `502` khi buộc agent gọi function. Probe tối giản qua Gateway cũng trả `502` với Qwen3 1.7B. Luồng caption vẫn tạo được nháp. Lượt kiểm thử bổ sung dùng MCP có đăng ký sẵn để thực thi skill.
 
-Vai trò WordPress `openclaw_draft_writer` có `read`, `edit_posts` và `upload_files`. Tài khoản dùng vai trò này tạo bản Website `25`, video draft `26` và media `27`, gọi lại nhận cùng ID. Xem `artifacts/local-integrations/wordpress-draft-writer.json`. Audit sâu ghi `0 critical`, `3 warning`, gồm relay auth cho browser, CDP qua HTTP trong mạng Docker và probe Gateway thiếu scope. Xem `artifacts/local-integrations/security-audit.json`.
+Vai trò WordPress `openclaw_draft_writer` có `read`, `edit_posts` và `upload_files`. Tài khoản dùng vai trò này tạo bản Website `25`, video draft `26` và media `27`, gọi lại nhận cùng ID. Xem `artifacts/local-integrations/wordpress-draft-writer.json`. Trước khi siết cấu hình trong lượt kiểm thử bổ sung, audit sâu ghi `0 critical`, `3 warning`. Xem `artifacts/local-integrations/security-audit.json`.
 
 ## Content và tích hợp từ lượt thử ban đầu
 

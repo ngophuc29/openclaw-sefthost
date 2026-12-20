@@ -399,21 +399,21 @@ Các file chỉ dẫn có sẵn trong [workspace mẫu cho PoC](openclaw-poc/REA
 | ID | Ưu tiên | Bài thử và điều kiện đạt | Hiện trạng |
 | --- | --- | --- | --- |
 | TC-01 | P0 | Chat và Agent Runtime trả đúng dữ liệu mẫu và thực thi được một tool được cấp qua Control UI. | Pass local · Control UI trả đúng đèn bàn L-02 và có trace MCP `UI-D18275F893E4`. |
-| TC-02 | P0 | Custom Skill được nhận, chạy đúng format và xử lý brief thiếu bằng `missingInfo`. | Partial · Gateway nhận skill. Backend kiểm tra `missingInfo`; luồng Qwen3 0.6B chạy bằng caption và template theo kênh. |
+| TC-02 | P0 | Custom Skill được nhận, chạy đúng format và xử lý brief thiếu bằng `missingInfo`. | Pass local · OpenClaw chạy `$campaign_content` với Qwen3 1.7B và MCP. Brief mới trả năm nháp hợp schema. Brief thiếu trả `missingInfo` và dừng tạo nháp. |
 | TC-03 | P0 | Content Agent và Review Agent phối hợp một workflow, có dấu vết bàn giao và kết quả review. | Pass local · NestJS điều phối tuần tự hai agent, có hai ID thực thi và bản nháp qua review. |
 | TC-04 | P0 | API/Webhook nhận request hợp lệ, từ chối token sai, có ID và bằng chứng hoàn tất. Thử thêm MCP read-only và ghi kết quả riêng. | Pass local · Tools Invoke 200/401, MCP trả catalog mẫu, webhook xác thực trả run ID và kết thúc `status=ok`. |
 | TC-05 | P1 | Browser dùng profile test, mở trang mẫu nội bộ, đọc một trường hoặc thao tác form thử nghiệm và lưu ảnh làm bằng chứng. | Pass local · OpenClaw mở Chromium qua CDP, đọc trạng thái từ NestJS và xuất screenshot. |
 | TC-06 | P1 | Hỏi tiếp cùng session có ngữ cảnh đúng. Thử phiên mới và restart để xác định dữ liệu nào còn trong session hoặc memory đã cấu hình. | Pass local · cùng session nhớ mã test, phiên mới không có mã, session vẫn xuất hiện sau khi restart Gateway. |
 | TC-07 | P0 | Text-to-image tạo file ảnh mở được, đúng prompt và kích thước dự kiến. | Pass media local · có ảnh SD-Turbo 512×512. Native tool `image_generate` chưa chạy với provider được cấp. |
 | TC-08 | P0 | Tạo clip từ text và ảnh, file phát được. Ghép thử script-to-video và ghi riêng kết quả subtitle, assembly và export cho từng tỷ lệ. | Pass pipeline local · Hai job sinh video mới từ một request, mỗi job có ba tỷ lệ và draft WordPress. Tiêu chí chất lượng hình cho đèn bàn còn thiếu. |
-| TC-09 | P1 | TTS tiếng Việt sinh file nghe được và phát âm được thông tin quan trọng. Kiểm tra độ khớp lời đọc với phụ đề. | Partial · Piper tạo hai track tiếng Việt, Whisper tạo timestamp. Dùng script gốc để sửa lỗi nhận dạng tiếng Việt của Whisper Tiny. |
+| TC-09 | P1 | TTS tiếng Việt sinh file nghe được và phát âm được thông tin quan trọng. Kiểm tra độ khớp lời đọc với phụ đề. | Pass local · Whisper large-v3-turbo xác nhận cụm bắt buộc trên track tiếng Việt của MP4 cuối. Sai lệch timing lớn nhất 209 ms. Ba tỷ lệ dùng cùng track AAC. |
 | TC-10 | P0 | Một brief sinh đủ năm bản nháp, qua review và đáp ứng trường bắt buộc của từng kênh. | Pass phạm vi demo local · hai brief qua review, mỗi brief đủ năm bản nháp đúng schema. Brief trống dữ kiện trả `NEEDS_INPUT`. Caption và template là chế độ local đã chạy. |
 | TC-11 | P0 | n8n nhận webhook có xác thực, chạy workflow và trả kết quả có cùng `jobId`. | Pass local · cùng ID job NestJS, HTTP 200 hợp lệ và HTTP 403 thiếu token. |
 | TC-12 | P0 | NestJS gọi Gateway, validate kết quả và lưu draft truy xuất được. | Pass local · có hai run ID, kiểm tra cùng khóa trùng và xung đột. Đọc lại sau restart. Worker thử bị dừng lúc xử lý, báo `INTERRUPTED` và retry thành công. |
 | TC-13 | P0 | WordPress hoặc CMS test tạo và đọc được bản nháp, lưu ID và bằng chứng trạng thái. | Pass local · hai draft Website, hai draft video có MP4 phát qua WordPress. Thử lỗi CMS trên fixture rồi retry, giữ ba bản xuất đã tạo. |
-| TC-14 | P0 | Auth Gateway, quyền tool, kênh nội bộ, người duyệt và quyền truy cập job được kiểm tra ở cả đường hợp lệ và bị từ chối. | Partial · đã thử quyền tạo, đọc, duyệt riêng và kiểm tra listener loopback. Audit sâu còn ba warning. |
+| TC-14 | P0 | Auth Gateway, quyền tool, kênh nội bộ, người duyệt và quyền truy cập job được kiểm tra ở cả đường hợp lệ và bị từ chối. | Pass local · ba token tách quyền. CDP chỉ nghe loopback nội bộ Gateway. Audit sâu và probe đạt, có 0 critical và 0 warning. |
 
-Kết quả hiện tại của ma trận local là **11 Pass và 3 Partial**. Ba mục Partial gồm Custom Skill trả schema trực tiếp, kiểm tra độ rõ lời đọc và audit bảo mật. Chất lượng nhận diện sản phẩm đèn bàn là điều kiện riêng của nghiệm thu video local. [Bằng chứng nghiệm thu local](deploy/acceptance-local.md)
+Kết quả hiện tại của ma trận chức năng local là **14/14 Pass**. Chất lượng nhận diện sản phẩm đèn bàn vẫn là điều kiện riêng của nghiệm thu hình ảnh video local. [Bằng chứng nghiệm thu local](deploy/acceptance-local.md)
 
 Điều kiện nghiệm thu deployment, Cloud Model, Gateway, Agent, log, backup và Security được đối chiếu với kết quả ngày 1. Kiểm tra Local LLM theo khả năng hạ tầng. Với media, lưu file thực tế hoặc ghi rõ giới hạn đã xác định. So sánh chất lượng và thao tác tay trên cùng brief. Đối chứng 12 lượt Gen-4.5 ở mục 4 là vòng mở rộng khi đủ ngân sách và thời gian.
 
