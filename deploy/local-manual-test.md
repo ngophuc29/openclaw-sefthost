@@ -93,11 +93,11 @@ Get-ChildItem artifacts/runtime/ffmpeg -Recurse -File -Include ffmpeg.exe,ffprob
 
 ### A3. Chạy Docker, tải model và khởi tạo tích hợp
 
-**Bật các dịch vụ.** Copy khối này vào **cửa sổ A**. Docker Compose đọc cấu hình của project rồi bật Gateway, model, API tích hợp, WordPress, n8n và trình duyệt test. Khối dưới dùng cấu hình NVIDIA của máy PoC. Trên máy chạy Ollama bằng CPU, nhờ người cài đặt bỏ hai phần tử `'-f', 'compose.gpu.yaml'` trước khi dán.
+**Bật các dịch vụ.** Copy khối này vào **cửa sổ A**. Docker Compose đọc cấu hình của project rồi bật Gateway, model, API tích hợp, WordPress, n8n và trình duyệt test. Khối dưới chạy Ollama bằng CPU để dành GPU cho renderer video Windows trên máy PoC. Nếu chỉ thử chat và đã có đủ VRAM, file `compose.gpu.yaml` là cấu hình GPU tùy chọn của Ollama.
 
 ```powershell
 Set-Location D:\openclaw_sefthost
-$composeFiles = @('-f', 'compose.yaml', '-f', 'compose.integrations.yaml', '-f', 'compose.gpu.yaml')
+$composeFiles = @('-f', 'compose.yaml', '-f', 'compose.integrations.yaml')
 docker compose @composeFiles --profile local-model --profile browser-poc config --quiet
 docker compose @composeFiles --profile local-model --profile browser-poc up -d --build --wait --wait-timeout 180 ollama openclaw-gateway poc-api n8n wordpress poc-browser
 docker compose @composeFiles ps
@@ -106,7 +106,7 @@ docker compose @composeFiles exec -T ollama ollama list
 
 **Đi tiếp khi** `docker compose ... ps` hiện các dịch vụ ở trạng thái `Up` hoặc `healthy`. Dòng cuối cho xem danh sách model đang có.
 
-Nếu Ollama báo `cudaMalloc failed` hoặc Gateway báo model hết bộ nhớ ở bước `STORYBOARD`, có thể dành GPU cho video và chạy model chat bằng CPU. Đợi job đang chạy kết thúc rồi copy hai dòng sau vào **cửa sổ A**. Dòng đầu bỏ file Compose thêm GPU khỏi cấu hình dùng cho buổi test này. Dòng sau tạo lại riêng container Ollama và dùng lại volume model cũ.
+Nếu lượt trước đã chạy Ollama trên GPU và Ollama báo `cudaMalloc failed`, đợi job đang chạy kết thúc rồi copy hai dòng sau vào **cửa sổ A**. Dòng đầu chọn hai file Compose dành cho Ollama chạy CPU. Dòng sau tạo lại riêng container Ollama và dùng lại volume model cũ.
 
 ```powershell
 $composeFiles = @('-f', 'compose.yaml', '-f', 'compose.integrations.yaml')
@@ -607,6 +607,8 @@ $env:PYTHONUTF8 = '1'
 ```
 
 Với bình giữ nhiệt, dùng `--require 'bình giữ nhiệt' --require 'S01' --require '500ml' --require 'màu bạc' --require 'thông tin'`. **Pass** khi `voice-acceptance.json` có `passed: true`, ba tỷ lệ có cùng track tiếng, các cụm bắt buộc khớp và timing nằm trong ngưỡng thử 450 ms. Nếu lệch mã, số liệu hoặc timing, xem transcript trong file, chỉnh brief và tạo job mới để kiểm tra lại.
+
+Nếu công cụ kiểm giọng báo `MemoryError: bad allocation`, chạy `$env:POC_VOICE_AUDIT_MODEL = 'small'` ở **cửa sổ A** rồi chạy lại lệnh `verify-voice.py`. Đây là model dùng để kiểm tra file đã xuất. Worker không render lại video khi anh chạy lệnh này.
 
 ## Nhóm 3 · Nội dung, WordPress và phân quyền
 
