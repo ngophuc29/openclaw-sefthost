@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
+import { outputSchema } from './src/content-brief.mjs';
 
 const settings = new Map((await readFile('.env', 'utf8')).split(/\r?\n/)
   .filter((line) => /^\w+=/.test(line)).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
@@ -25,7 +26,11 @@ if (process.argv[2] === 'browser') {
     await browser.close();
   }
 } else {
-  const info = { productId: 'POC-BINH-01' };
+  const missing = process.argv.includes('--missing');
+  const second = process.argv.includes('--second');
+  const info = missing
+    ? { productId: 'POC-INCOMPLETE', product: { name: 'Sản phẩm đang bổ sung thông tin' } }
+    : { productId: second ? 'POC-DEN-02' : 'POC-BINH-01' };
   const idempotencyKey = `poc-${randomUUID()}`;
   const headers = {
     authorization: `Bearer ${settings.get('POC_API_TOKEN')}`,
@@ -38,24 +43,38 @@ if (process.argv[2] === 'browser') {
   if (refused.status !== 401 || created.status !== 202 || !result.jobId) throw new Error('Unexpected NestJS admission response');
   const duplicate = await fetch(`${root}/drafts`, { method: 'POST', headers, body: JSON.stringify(info) });
   if ((await duplicate.json()).jobId !== result.jobId) throw new Error('Duplicate did not return the same job');
+  const conflict = await fetch(`${root}/drafts`, {
+    method: 'POST', headers, body: JSON.stringify({ ...info, productId: 'POC-OTHER' }),
+  });
+  if (conflict.status !== 409) throw new Error('Changing the brief with the same key must return HTTP 409');
   const draftPath = `${root}/drafts/${result.jobId}`;
   const invalidReview = await fetch(`${draftPath}/approve`, { method: 'POST', headers });
   if (invalidReview.status !== 401) throw new Error('Creation credential must not approve drafts');
-  const pendingFile = `${output}/nestjs-draft.json`;
+  const pendingFile = `${output}/nestjs-draft${missing ? '-missing' : second ? '-second' : ''}.json`;
   await writeFile(pendingFile, JSON.stringify({ jobId: result.jobId, status: 'QUEUED' }, null, 2));
   for (let tries = 0; tries < 80; tries += 1) {
     const response = await fetch(draftPath, { headers });
     if (!response.ok) throw new Error(`NestJS draft query HTTP ${response.status}`);
     const job = await response.json();
-    if (['DRAFT', 'NEEDS_REVISION', 'FAILED', 'INTERRUPTED'].includes(job.status)) {
+    if (['DRAFT', 'NEEDS_INPUT', 'NEEDS_REVISION', 'FAILED', 'INTERRUPTED'].includes(job.status)) {
       if (job.status === 'DRAFT' && !job.n8nReceipt && tries < 79) {
         await delay(1500);
         const settled = await fetch(draftPath, { headers });
         if (settled.ok) Object.assign(job, await settled.json());
       }
       await writeFile(pendingFile, JSON.stringify(job, null, 2) + '\n');
-      console.log({ jobId: job.id, status: job.status, contentRun: job.contentRun, reviewRun: job.reviewRun, error: job.error });
-      if (['FAILED', 'INTERRUPTED'].includes(job.status)) process.exitCode = 1;
+      console.log({ jobId: job.id, status: job.status, contentRun: job.contentRun, reviewRun: job.reviewRun, missingInfo: job.missingInfo, error: job.error });
+      if (job.status === 'DRAFT') {
+        outputSchema.parse(job.content);
+        if (!job.contentRun || !job.reviewRun || job.contentRun === job.reviewRun) throw new Error('Missing agent run IDs');
+        if (!job.n8nReceipt?.delivered || job.n8nReceipt.jobId !== job.id) throw new Error('Missing matching n8n receipt');
+        if (root.endsWith(':18822') && settings.get('POC_CONTENT_CMS') === '1'
+            && (!job.cms?.draftId || job.cms.status !== 'draft')) throw new Error('Missing WordPress draft');
+        console.log({ channels: job.content.drafts.length, receipt: job.n8nReceipt, cms: job.cms });
+      }
+      if (missing ? job.status !== 'NEEDS_INPUT' || !job.missingInfo?.includes('fact') : job.status !== 'DRAFT') {
+        process.exitCode = 1;
+      }
       break;
     }
     if (tries === 79) throw new Error('Draft job still processing after 400 seconds');
