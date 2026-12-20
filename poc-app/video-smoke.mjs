@@ -9,6 +9,7 @@ const mode = process.argv.includes('--fixture') ? 'fixture' : 'model';
 const second = process.argv.includes('--second');
 const retryAt = process.argv.indexOf('--retry');
 const expectSaveFailure = process.argv.includes('--expect-save-failure');
+const draftOnly = process.argv.includes('--draft-only');
 const headers = { authorization: `Bearer ${process.env.POC_API_TOKEN}`, 'content-type': 'application/json' };
 const review = { authorization: `Bearer ${process.env.POC_REVIEW_TOKEN}` };
 const reader = process.env.POC_READ_TOKEN ? { authorization: `Bearer ${process.env.POC_READ_TOKEN}` } : undefined;
@@ -92,17 +93,19 @@ for (const output of job.exports) {
     throw new Error(`Output ${output.ratio} could not be downloaded`);
   }
 }
-const approval = `${api}/video-jobs/${id}/approve`;
-const denied = await fetch(approval, { method: 'POST', headers });
-if (reader) {
-  const read = await fetch(`${api}/video-jobs/${id}`, { headers: reader });
-  const readOnly = await fetch(approval, { method: 'POST', headers: reader });
-  if (!read.ok || readOnly.status !== 401) throw new Error('Read-only credential check failed');
+if (!draftOnly) {
+  const approval = `${api}/video-jobs/${id}/approve`;
+  const denied = await fetch(approval, { method: 'POST', headers });
+  if (reader) {
+    const read = await fetch(`${api}/video-jobs/${id}`, { headers: reader });
+    const readOnly = await fetch(approval, { method: 'POST', headers: reader });
+    if (!read.ok || readOnly.status !== 401) throw new Error('Read-only credential check failed');
+  }
+  const approved = await fetch(approval, { method: 'POST', headers: review });
+  if (denied.status !== 401 || !approved.ok || (await approved.json()).status !== 'APPROVED') {
+    throw new Error('Separate reviewer credential check failed');
+  }
 }
-const approved = await fetch(approval, { method: 'POST', headers: review });
-if (denied.status !== 401 || !approved.ok || (await approved.json()).status !== 'APPROVED') {
-  throw new Error('Separate reviewer credential check failed');
-}
-const result = { id, provenance: job.provenance, cms: job.cms, exports: job.exports, review: 'APPROVED' };
+const result = { id, provenance: job.provenance, cms: job.cms, exports: job.exports, review: draftOnly ? 'DRAFT' : 'APPROVED' };
 await writeFile(path, JSON.stringify({ ...job, ...result }, null, 2) + '\n');
 console.log(result);

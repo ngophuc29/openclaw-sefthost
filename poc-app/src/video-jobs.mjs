@@ -102,18 +102,45 @@ async function localMediaTools() {
   };
 }
 
-function parseStoryboard(text, brief) {
-  const headings = [...text.matchAll(/\bScene\s*([12])\s*\**\s*:/gi)];
+class StoryboardFormatError extends Error {
+  code = 'INVALID_STORYBOARD';
+}
+
+export function parseStoryboard(text, brief) {
+  // Models may repeat a heading as a standalone display tag immediately before the real heading.
+  const storyboard = text
+    .replace(/^[ \t]*\[\[[ \t]*Scene[ \t]*(\d+)[ \t]*:[ \t]*\]\][ \t]*\r?\n(?=(?:[ \t]*\r?\n)*[ \t]*\**Scene[ \t]*\1[ \t]*\**[ \t]*:)/gim, '')
+    .replace(/^[ \t]*\[\[[ \t]*(Scene[ \t]*\d+[ \t]*:)[ \t]*\]\][ \t]*$/gim, '$1');
+  const headings = [...storyboard.matchAll(/\bScene[ \t]*(\d+)[ \t]*\**[ \t]*:/gi)];
   if (headings.length !== 2 || headings[0][1] !== '1' || headings[1][1] !== '2') {
-    throw new Error('Video Agent did not return the required two numbered scenes');
+    throw new StoryboardFormatError('Video Agent did not return the required two numbered scenes');
   }
   return headings.map((heading, index) => {
-    const description = text.slice(heading.index + heading[0].length, headings[index + 1]?.index)
+    const description = storyboard.slice(heading.index + heading[0].length, headings[index + 1]?.index)
       .replace(/[*`]/g, '').replace(/\s+/g, ' ').replace(/^[\s:-]+|[\s:-]+$/g, '');
-    if (description.length < 3) throw new Error('Video Agent returned an empty scene');
+    if (description.length < 3) throw new StoryboardFormatError('Video Agent returned an empty scene');
     const prompt = `${brief.visualBrief} ${description.slice(0, 350)}`;
     return { mode: index === 0 ? 'text' : 'image', prompt, voice: brief.narration[index], durationSeconds: 2.125 };
   });
+}
+
+export async function generateStoryboard(job, mediaDir, askAgent) {
+  const prompt = `Create a storyboard for this verified visual brief: ${job.brief.visualBrief}. Return two plain English lines, starting with "Scene 1:" and "Scene 2:" once each. Omit Markdown, bracketed labels, and repeated headings. The first scene is a text-to-video studio shot. The second is a close-up using the product reference image. Return descriptions only, without asking for confirmation or using tools.`;
+  const session = `video-${job.id}-${job.attempt}`;
+  for (const repair of [false, true]) {
+    const result = await askAgent('video-agent', repair
+      ? `${prompt}\nUse this exact layout, replacing both placeholder descriptions:\nScene 1: Wide studio shot of the product.\nScene 2: Close-up of the product from the reference image.`
+      : prompt, repair ? `${session}-repair` : session);
+    const suffix = repair ? '-repair' : '';
+    await writeJson(join(mediaDir, `storyboard-attempt-${job.attempt}${suffix}.json`), {
+      runId: result.id, response: result.text.slice(0, 3000),
+    });
+    try {
+      return { runId: result.id, scenes: parseStoryboard(result.text, job.brief) };
+    } catch (error) {
+      if (repair || !(error instanceof StoryboardFormatError)) throw error;
+    }
+  }
 }
 
 function missing(error) {
@@ -160,17 +187,12 @@ export async function createVideoJobs({ directory, askAgent }) {
     try {
       if (!job.storyboard) {
         await stage(job, 'STORYBOARD');
-        const result = await askAgent('video-agent',
-          `Create a two-scene draft storyboard from this verified visual brief: ${job.brief.visualBrief}. Reply with exactly two lines in English, beginning "Scene 1:" and "Scene 2:". The first scene is text-to-video in a studio. The second is a close-up using the product reference image. Return scene descriptions only, without asking for confirmation or using tools.`,
-          `video-${job.id}-${job.attempt}`);
-        job.storyboardRun = result.id;
-        await writeJson(join(mediaDir, `storyboard-attempt-${job.attempt}.json`), {
-          runId: result.id, response: result.text.slice(0, 3000),
-        });
-        job.storyboard = parseStoryboard(result.text, job.brief);
+        const { runId, scenes } = await generateStoryboard(job, mediaDir, askAgent);
         await writeJson(join(mediaDir, 'storyboard-agent.json'), {
-          runId: result.id, scenes: job.storyboard, narrationSource: 'verified brief',
+          runId, scenes, narrationSource: 'verified brief',
         });
+        job.storyboardRun = runId;
+        job.storyboard = scenes;
         await save(job);
       }
 
