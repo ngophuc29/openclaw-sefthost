@@ -1,0 +1,41 @@
+{
+  "id": "pocContent001",
+  "versionId": "53148e3d-5be1-4d4a-8771-7514aa8eb473",
+  "name": "PoC Content Receipt",
+  "nodes": [
+    {
+      "id": "284dc283-a1fc-49ea-873f-e4b72f054b5f",
+      "name": "Receive content",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "d0e9e824-b554-4ac2-ae51-41d38c38d989",
+      "position": [0, 0],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "poc-content-received",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode"
+      },
+      "credentials": {
+        "httpHeaderAuth": { "id": "pocContentAccess", "name": "PoC Content Access" }
+      }
+    },
+    {
+      "id": "9a5546e5-e9a0-4b76-b94c-28c9833727e7",
+      "name": "Confirm receipt",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [240, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { jobId: $json.body.jobId, accepted: typeof $json.body.jobId === 'string' } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Receive content": { "main": [[{ "node": "Confirm receipt", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}

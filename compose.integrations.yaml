@@ -1,0 +1,93 @@
+services:
+  openclaw-gateway:
+    environment:
+      POC_HOOK_TOKEN: ${POC_HOOK_TOKEN:-}
+    volumes:
+      - ./poc-app/configure-gateway.mjs:/opt/poc/configure-gateway.mjs:ro
+
+  poc-browser:
+    build: ./poc-app/browser
+    profiles: ["browser-poc"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  poc-api:
+    build: ./poc-app
+    environment:
+      POC_API_TOKEN: ${POC_API_TOKEN:?Set POC_API_TOKEN}
+      POC_REVIEW_TOKEN: ${POC_REVIEW_TOKEN:?Set POC_REVIEW_TOKEN}
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?Set OPENCLAW_GATEWAY_TOKEN}
+      POC_GATEWAY_URL: http://openclaw-gateway:18789
+      POC_APP_BIND: "0.0.0.0"
+      POC_APP_PORT: "18820"
+      POC_DATA_DIR: /poc-data
+      POC_AGENT_MODE: ${POC_AGENT_MODE:-structured}
+      POC_N8N_WEBHOOK_URL: http://n8n:5678/webhook/poc-content-received
+    volumes:
+      - poc-drafts:/poc-data
+    ports:
+      - "127.0.0.1:18820:18820"
+    restart: unless-stopped
+
+  n8n:
+    image: n8nio/n8n:2.1.4
+    environment:
+      N8N_ENCRYPTION_KEY: ${POC_N8N_ENCRYPTION_KEY:?Set POC_N8N_ENCRYPTION_KEY}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_SECURE_COOKIE: "false"
+    volumes:
+      - poc-n8n:/home/node/.n8n
+      - ./poc-app/workflows:/opt/poc-workflows:ro
+    ports:
+      - "127.0.0.1:15678:5678"
+
+  wp-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${POC_WP_DB_PASSWORD:?Set POC_WP_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 12
+    volumes:
+      - poc-wp-db:/var/lib/mysql
+
+  wordpress:
+    image: wordpress:6.9-php8.3-apache
+    depends_on:
+      wp-db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: wp-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${POC_WP_DB_PASSWORD:?Set POC_WP_DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: "define('WP_ENVIRONMENT_TYPE', 'local');"
+    volumes:
+      - poc-wordpress:/var/www/html
+    ports:
+      - "127.0.0.1:18821:80"
+
+  wp-cli:
+    image: wordpress:cli-php8.3
+    profiles: ["maintenance"]
+    user: "33:33"
+    entrypoint: ["wp"]
+    environment:
+      WORDPRESS_DB_HOST: wp-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${POC_WP_DB_PASSWORD:?Set POC_WP_DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: "define('WP_ENVIRONMENT_TYPE', 'local');"
+    volumes:
+      - poc-wordpress:/var/www/html
+
+volumes:
+  poc-drafts:
+  poc-n8n:
+  poc-wp-db:
+  poc-wordpress:
