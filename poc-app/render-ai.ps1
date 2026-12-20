@@ -5,6 +5,8 @@ param(
     [string] $ImageBackend = $Backend,
     [ValidateSet('vulkan1','cpu')]
     [string] $TextBackend = 'vulkan1',
+    [ValidateSet('cpu','disk')]
+    [string] $TextParamsBackend = 'cpu',
     [ValidateSet('vulkan1','cpu')]
     [string] $VaeBackend = 'cpu',
     [string] $MediaDir,
@@ -71,8 +73,12 @@ if ($Mode -in 'Video','All') {
         $source = $source.Replace(', audio = {}', '')
         $vaeResource = 'load_vae(vae_path, family = "wan2", backend = "{0}", params_backend = "cpu")' -f $VaeBackend
         $source = $source.Replace('load_vae(vae_path, family = "wan2", params_backend = "cpu")', $vaeResource)
-        $textResource = 'load_text_encoder(text_path, family = "wan2", backend = "{0}", params_backend = "cpu"' -f $TextBackend
-        $source = $source.Replace('load_text_encoder(text_path, family = "wan2", params_backend = "cpu"', $textResource)
+        $templateTextResource = 'load_text_encoder(text_path, family = "wan2", params_backend = "cpu"'
+        if (-not $source.Contains($templateTextResource)) {
+            throw "Cannot apply the Wan text encoder configuration to $templateName. Check the cached template."
+        }
+        $textResource = 'load_text_encoder(text_path, family = "wan2", backend = "{0}", params_backend = "{1}"' -f $TextBackend, $TextParamsBackend
+        $source = $source.Replace($templateTextResource, $textResource)
         $script = Join-Path $media "$scene-$run.dgl"
         [IO.File]::WriteAllText($script, $source)
         $avi = Join-Path $media "$scene-$run.avi"

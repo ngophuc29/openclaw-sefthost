@@ -106,7 +106,9 @@ node --env-file=.env poc-app/video-smoke.mjs --draft-only
 node --env-file=.env poc-app/video-smoke.mjs --second --draft-only
 ```
 
-Script gọi API tạo video, kiểm tra idempotency, theo dõi trạng thái và tải thử đủ ba phiên bản. `--draft-only` giữ job ở `DRAFT` để người vận hành xem clip trước khi duyệt. Bỏ cờ này trong bài kiểm tra quyền duyệt tự động. Bằng chứng ở `artifacts/local-integrations/video-<jobId>.json`. Log renderer, ảnh, cảnh nguồn, phụ đề và phát âm ở `artifacts/jobs/video/<jobId>/` với thư mục dữ liệu mặc định. Có thể gửi ảnh PNG bằng `--reference <file.png>`. Nếu job báo lỗi hoặc bị gián đoạn, xem bước dừng ở `GET /video-jobs/<jobId>` và chạy `node --env-file=.env poc-app/video-smoke.mjs --retry <jobId> --draft-only`. Worker giữ storyboard và thành phẩm đã xác minh khi thử lại.
+Script gọi API tạo video, kiểm tra idempotency, theo dõi trạng thái và tải thử đủ ba phiên bản. `--draft-only` giữ job ở `DRAFT` để người vận hành xem clip trước khi duyệt. Bỏ cờ này trong bài kiểm tra quyền duyệt tự động. Bằng chứng ở `artifacts/local-integrations/video-<jobId>.json`. Log renderer, ảnh, cảnh nguồn, phụ đề và phát âm ở `artifacts/jobs/video/<jobId>/` với thư mục dữ liệu mặc định. Có thể gửi ảnh PNG bằng `--reference <file.png>`. Nếu job báo lỗi hoặc bị gián đoạn, xem bước dừng ở `GET /video-jobs/<jobId>` và chạy `node --env-file=.env poc-app/video-smoke.mjs --retry <jobId> --draft-only`. Worker giữ storyboard và thành phẩm đã xác minh khi thử lại. Ảnh đã sinh trong cùng job được dùng lại nếu FFmpeg xác nhận đọc được.
+
+Nếu SD-Turbo báo hết VRAM, `POC_VIDEO_IMAGE_BACKEND=cpu` cho phép tạo ảnh trên CPU. Nếu Wan báo lỗi cấp phát bộ nhớ cho T5, `POC_VIDEO_TEXT_PARAMS_BACKEND=disk` cho phép thử dùng trọng số từ đĩa. Thiết lập này vẫn cần RAM để chạy đồ thị mã hóa. Sau khi sửa `.env`, khởi động lại API Windows trước khi retry.
 
 Khi cần thử luồng ghép/upload nhanh, đặt thêm `POC_ALLOW_VIDEO_FIXTURES=1` và dùng `--fixture`. Bằng chứng fixture ghi rõ nguồn FFmpeg. Tài khoản reviewer đánh dấu được duyệt trong API local. Bài WordPress vẫn có trạng thái draft.
 

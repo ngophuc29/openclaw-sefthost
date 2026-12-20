@@ -201,12 +201,25 @@ export async function createVideoJobs({ directory, askAgent }) {
         const env = await localMediaTools();
         if (job.brief.renderMode === 'model' && !job.rendered) {
           await stage(job, 'RENDERING');
+          const imagePath = join(mediaDir, 'product-ai.png');
+          let renderMode = 'All';
+          if (job.attempt > 1) {
+            try {
+              await stat(imagePath);
+              await execute(env.POC_FFMPEG, ['-v', 'error', '-xerror', '-i', imagePath, '-frames:v', '1', '-f', 'null', '-'],
+                { mediaDir, log, env, timeout: 15_000 });
+              renderMode = 'Video';
+            } catch (error) {
+              if (!missing(error)) await writeFile(log, 'Key visual could not be verified. Rendering it again.\n', { flag: 'a' });
+            }
+          }
           await execute('powershell.exe', [
             '-NoProfile', '-NonInteractive',
-            '-File', join(app, 'render-ai.ps1'), '-Mode', 'All', '-MediaDir', mediaDir,
+            '-File', join(app, 'render-ai.ps1'), '-Mode', renderMode, '-MediaDir', mediaDir,
             '-VideoSize', '192', '-VideoSteps', '4',
             '-ImageBackend', process.env.POC_VIDEO_IMAGE_BACKEND ?? 'vulkan1',
             '-TextBackend', process.env.POC_VIDEO_TEXT_BACKEND ?? 'cpu',
+            '-TextParamsBackend', process.env.POC_VIDEO_TEXT_PARAMS_BACKEND ?? 'cpu',
             '-VaeBackend', process.env.POC_VIDEO_VAE_BACKEND ?? 'cpu',
           ], { mediaDir, log, env, timeout: 600_000 });
           for (const asset of ['product-ai.png', 'text-scene.mp4', 'image-scene.mp4']) {
