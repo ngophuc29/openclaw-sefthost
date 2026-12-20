@@ -1,0 +1,86 @@
+name: digitech-openclaw-poc
+
+x-runtime: &runtime
+  image: ghcr.io/openclaw/openclaw:2026.12.16@sha256:66683153cbaeca24ef0ffcacffd189b4a106747830ef6ee3bf5a7d7a53588dfa
+  cap_drop:
+    - NET_RAW
+    - NET_ADMIN
+  security_opt:
+    - no-new-privileges:true
+
+x-runtime-env: &runtime-env
+  HOME: /home/node
+  OPENCLAW_STATE_DIR: /home/node/.openclaw
+  OPENCLAW_CONFIG_PATH: /home/node/.openclaw/openclaw.json
+  OPENCLAW_GATEWAY_PORT: "18789"
+  OPENCLAW_HOST_PORT: ${OPENCLAW_HOST_PORT:-18789}
+  OPENCLAW_DISABLE_BONJOUR: "1"
+  TZ: ${OPENCLAW_TZ:-Asia/Ho_Chi_Minh}
+
+services:
+  openclaw-init:
+    <<: *runtime
+    network_mode: none
+    environment:
+      <<: *runtime-env
+      OPENCLAW_CHAT_MODEL: ${OPENCLAW_CHAT_MODEL:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+    entrypoint: ["node", "/opt/openclaw-poc/bootstrap.mjs"]
+    command: []
+    volumes:
+      - state:/home/node/.openclaw
+      - ./deploy:/opt/openclaw-poc:ro
+      - ./openclaw-poc:/opt/workspaces:ro
+
+  openclaw-gateway:
+    <<: *runtime
+    depends_on:
+      openclaw-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *runtime-env
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?Set OPENCLAW_GATEWAY_TOKEN in .env}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      RUNWAYML_API_SECRET: ${RUNWAYML_API_SECRET:-}
+      POC_MCP_TOKEN: ${POC_API_TOKEN:-}
+    command: ["node", "dist/index.js", "gateway", "--bind", "lan", "--port", "18789"]
+    volumes:
+      - state:/home/node/.openclaw
+      - auth:/home/node/.config/openclaw
+    ports:
+      - "127.0.0.1:${OPENCLAW_HOST_PORT:-18789}:18789"
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "node", "dist/docker-healthcheck.js"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  ollama:
+    image: ollama/ollama@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+    profiles: ["local-model"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_KEEP_ALIVE: "30s"
+      OLLAMA_NUM_PARALLEL: "1"
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  state:
+  auth:
+  ollama-models:
