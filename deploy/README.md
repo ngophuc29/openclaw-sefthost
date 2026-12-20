@@ -102,11 +102,11 @@ Runtime media và model được đặt trong thư mục `artifacts/runtime`, g�
 Gateway, Ollama và WordPress tiếp tục chạy trong Docker. API Windows ở cổng 18822 điều phối renderer Windows. `node poc-app/provision-local.mjs wordpress-video-worker` tạo application password và vai trò WordPress chỉ có quyền đọc, sửa nháp của tài khoản và upload media. Trong `.env` đặt `POC_VIDEO_WORKER=1`, tạo `POC_READ_TOKEN` riêng cho người theo dõi và khởi động API bằng `npm --prefix poc-app run start` từ thư mục project. Worker dùng CPU cho UMT5 và VAE, GPU cho diffusion. Chạy model chat và media theo lượt trên máy có 6 GB VRAM.
 
 ```powershell
-node --env-file=.env poc-app/video-smoke.mjs
-node --env-file=.env poc-app/video-smoke.mjs --second
+node --env-file=.env poc-app/video-smoke.mjs --draft-only
+node --env-file=.env poc-app/video-smoke.mjs --second --draft-only
 ```
 
-Script gọi API tạo video, kiểm tra idempotency, theo dõi trạng thái, tải đủ ba phiên bản và kiểm tra quyền duyệt. Bằng chứng ở `artifacts/local-integrations/video-<jobId>.json`. Log renderer, ảnh, cảnh nguồn, phụ đề và phát âm ở `artifacts/jobs/video/<jobId>/` với thư mục dữ liệu mặc định. Có thể gửi ảnh PNG bằng `--reference <file.png>`. Nếu job báo lỗi hoặc bị gián đoạn, xem bước dừng ở `GET /video-jobs/<jobId>` và chạy `node --env-file=.env poc-app/video-smoke.mjs --retry <jobId>`. Worker giữ storyboard và thành phẩm đã xác minh khi thử lại.
+Script gọi API tạo video, kiểm tra idempotency, theo dõi trạng thái và tải thử đủ ba phiên bản. `--draft-only` giữ job ở `DRAFT` để người vận hành xem clip trước khi duyệt. Bỏ cờ này trong bài kiểm tra quyền duyệt tự động. Bằng chứng ở `artifacts/local-integrations/video-<jobId>.json`. Log renderer, ảnh, cảnh nguồn, phụ đề và phát âm ở `artifacts/jobs/video/<jobId>/` với thư mục dữ liệu mặc định. Có thể gửi ảnh PNG bằng `--reference <file.png>`. Nếu job báo lỗi hoặc bị gián đoạn, xem bước dừng ở `GET /video-jobs/<jobId>` và chạy `node --env-file=.env poc-app/video-smoke.mjs --retry <jobId> --draft-only`. Worker giữ storyboard và thành phẩm đã xác minh khi thử lại.
 
 Khi cần thử luồng ghép/upload nhanh, đặt thêm `POC_ALLOW_VIDEO_FIXTURES=1` và dùng `--fixture`. Bằng chứng fixture ghi rõ nguồn FFmpeg. Tài khoản reviewer đánh dấu được duyệt trong API local. Bài WordPress vẫn có trạng thái draft.
 
