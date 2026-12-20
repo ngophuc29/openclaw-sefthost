@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { lookup } from 'node:dns/promises';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +8,7 @@ if (!process.env.POC_MCP_TOKEN || !process.env.POC_HOOK_TOKEN) {
 }
 
 const patch = {
+  browser: { extensionRelay: { allowLegacyAuth: false } },
   gateway: {
     http: { endpoints: { responses: {
       enabled: true,
@@ -27,20 +27,21 @@ const patch = {
     url: 'http://poc-api:18820/mcp',
     transport: 'streamable-http',
     headers: { Authorization: 'Bearer ${POC_MCP_TOKEN}' },
-    toolFilter: { include: ['read_product'] },
+    toolFilter: { include: ['read_product', 'campaign_content'] },
   } } },
 };
 
 if (process.argv.includes('--host-api')) {
   patch.mcp.servers.digitech.url = 'http://host.docker.internal:18822/mcp';
   patch.mcp.servers.digitech.toolFilter.include.push('read_video_job');
-  const configured = spawnSync(process.execPath, ['dist/index.js', 'config', 'get', 'tools.allow', '--json'], {
-    encoding: 'utf8',
-  });
-  if (configured.status !== 0) throw new Error('The Gateway tool allowlist could not be read');
-  const allow = JSON.parse(configured.stdout);
-  patch.tools = { allow: [...new Set([...allow, 'digitech__read_video_job'])] };
 }
+const configured = spawnSync(process.execPath, ['dist/index.js', 'config', 'get', 'tools.allow', '--json'], {
+  encoding: 'utf8',
+});
+if (configured.status !== 0) throw new Error('The Gateway tool allowlist could not be read');
+const allow = JSON.parse(configured.stdout);
+const mcpTools = patch.mcp.servers.digitech.toolFilter.include.map((tool) => `digitech__${tool}`);
+patch.tools = { allow: [...new Set([...allow, ...mcpTools])] };
 
 if (process.argv.includes('--local-models')) {
   patch.models = { providers: { ollama: {
@@ -59,13 +60,13 @@ if (process.argv.includes('--local-models')) {
 }
 
 if (process.argv.includes('--browser')) {
-  const { address } = await lookup('poc-browser', { family: 4 });
   patch.browser = {
+    ...patch.browser,
     enabled: true,
-    profiles: { poc: { cdpUrl: `http://${address}:9223` } },
+    profiles: { poc: { cdpUrl: 'http://127.0.0.1:9222', attachOnly: true } },
     ssrfPolicy: {
       dangerouslyAllowPrivateNetwork: false,
-      allowedHostnames: [address, 'poc-api', 'wordpress'],
+      allowedHostnames: ['poc-api', 'wordpress'],
     },
   };
 }

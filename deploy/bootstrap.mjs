@@ -34,7 +34,7 @@ const config = {
       allowedOrigins: [`http://127.0.0.1:${hostPort}`, `http://localhost:${hostPort}`],
     },
   },
-  browser: { enabled: false },
+  browser: { enabled: false, extensionRelay: { allowLegacyAuth: false } },
   ...(chatModel?.startsWith('ollama/') && ollamaBaseUrl ? {
     models: {
       providers: {
@@ -48,7 +48,7 @@ const config = {
     },
   } : {}),
   tools: {
-    allow: ['read', 'session_status', 'sessions_spawn', 'subagents', 'agents_wait', 'digitech__read_product', 'digitech__read_video_job', 'video_generate', 'image_generate', 'tts'],
+    allow: ['read', 'session_status', 'sessions_spawn', 'subagents', 'agents_wait', 'digitech__read_product', 'digitech__read_video_job', 'digitech__campaign_content', 'video_generate', 'image_generate', 'tts'],
     deny: [
       'exec', 'process', 'browser', 'nodes', 'gateway', 'group:web',
       'web_search', 'web_fetch', 'message', 'cron', 'automations',

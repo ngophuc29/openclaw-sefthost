@@ -8,6 +8,7 @@ services:
   poc-browser:
     build: ./poc-app/browser
     profiles: ["browser-poc"]
+    network_mode: service:openclaw-gateway
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
 
