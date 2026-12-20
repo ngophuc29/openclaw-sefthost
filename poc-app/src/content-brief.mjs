@@ -14,6 +14,11 @@ const catalog = new Map([
     fact: 'công suất 5 W, màu trắng', cta: 'Xem thông tin đèn bàn',
     brandVoice: 'Gọn, rõ, trung tính', keyword: 'đèn bàn 5 W',
   }],
+  ['POC-KE-03', {
+    id: 'POC-KE-03', name: 'Kệ gỗ M-03', color: 'nâu', audience: 'người làm việc tại nhà',
+    fact: 'rộng 40 cm, màu nâu', cta: 'Xem thông tin kệ',
+    brandVoice: 'Gọn và rõ', keyword: 'kệ gỗ 40 cm',
+  }],
 ]);
 const fields = ['name', 'fact', 'audience', 'cta', 'brandVoice', 'keyword'];
 const optionalText = (max = 150) => z.string().trim().min(1).max(max).optional();

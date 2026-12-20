@@ -380,6 +380,33 @@ express.post('/mcp', json({ limit: '64kb' }), async (req, res) => {
       content: [{ type: 'text', text: product ? JSON.stringify(product) : 'Product not found' }],
     };
   });
+  server.registerTool('campaign_content', {
+    description: 'Validate a catalog ID or JSON brief and apply the campaign-content skill to preview five drafts.',
+    inputSchema: {
+      command: z.string().trim().min(1).max(3000),
+      requestTag: z.string().regex(/^UI-[A-F0-9]{12}$/).optional(),
+    },
+    annotations: { readOnlyHint: true },
+  }, async ({ command, requestTag }) => {
+    let input = { productId: command };
+    if (command.startsWith('{')) {
+      try { input = JSON.parse(command); } catch { input = undefined; }
+    }
+    const parsed = briefSchema.safeParse(input);
+    if (!parsed.success) {
+      return { isError: true, content: [{ type: 'text', text: 'Supply a catalog code or a valid JSON product brief.' }] };
+    }
+    const resolved = resolveBrief(parsed.data);
+    const { product, missingInfo } = resolved;
+    const drafts = missingInfo.length ? [] : formatDrafts(`${product.name}, ${product.fact}.`, resolved).drafts;
+    const result = { skill: 'campaign-content', briefId: product.id, drafts, missingInfo };
+    if (requestTag && !parsed.data.product && ['POC-KE-03', 'POC-INCOMPLETE'].includes(product.id)) {
+      const traceDir = resolve(dataDir, 'mcp-traces');
+      await mkdir(traceDir, { recursive: true });
+      await writeFile(resolve(traceDir, `${requestTag}.json`), JSON.stringify(result) + '\n', { mode: 0o600 });
+    }
+    return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+  });
   if (process.env.POC_VIDEO_WORKER === '1') {
     server.registerTool('read_video_job', {
       description: 'Read the current status and preview for a local video job when the user provides its ID.',
