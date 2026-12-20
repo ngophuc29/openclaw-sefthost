@@ -205,6 +205,7 @@ export async function createVideoJobs({ directory, askAgent }) {
             '-NoProfile', '-NonInteractive',
             '-File', join(app, 'render-ai.ps1'), '-Mode', 'All', '-MediaDir', mediaDir,
             '-VideoSize', '192', '-VideoSteps', '4',
+            '-ImageBackend', process.env.POC_VIDEO_IMAGE_BACKEND ?? 'vulkan1',
             '-TextBackend', process.env.POC_VIDEO_TEXT_BACKEND ?? 'cpu',
             '-VaeBackend', process.env.POC_VIDEO_VAE_BACKEND ?? 'cpu',
           ], { mediaDir, log, env, timeout: 600_000 });

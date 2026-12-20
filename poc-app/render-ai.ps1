@@ -2,6 +2,7 @@ param(
     [ValidateSet('Image','Video','All')]
     [string] $Mode = 'All',
     [string] $Backend = 'vulkan1',
+    [string] $ImageBackend = $Backend,
     [ValidateSet('vulkan1','cpu')]
     [string] $TextBackend = 'vulkan1',
     [ValidateSet('vulkan1','cpu')]
@@ -32,7 +33,12 @@ if ($Mode -in 'Image','All') {
         $imageBoard = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $media 'storyboard-agent.json') | ConvertFrom-Json
         $imagePrompt = "Catalog studio photo. $($imageBoard.scenes[0].prompt) No text or logo."
     }
-    & $sd --backend $Backend --offload-to-cpu --max-vram 4.5 -m $checkpoint -W 512 -H 512 --steps 2 --cfg-scale 1 --sampling-method euler_a --seed 42 -p $imagePrompt -o (Join-Path $media 'product-ai.png')
+    $memoryOptions = if ($ImageBackend -eq 'cpu') {
+        @('--params-backend', 'disk', '-t', '4')
+    } else {
+        @('--offload-to-cpu', '--max-vram', '4.5')
+    }
+    & $sd --backend $ImageBackend @memoryOptions -m $checkpoint -W 512 -H 512 --steps 2 --cfg-scale 1 --sampling-method euler_a --seed 42 -p $imagePrompt -o (Join-Path $media 'product-ai.png')
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
