@@ -96,3 +96,20 @@ Runtime media và model được đặt trong thư mục `artifacts/runtime`, g�
 3. Đặt `POC_FFMPEG`, `POC_FFPROBE`, `POC_PIPER` và `POC_PIPER_VOICE` tới các file thực thi và voice. Chạy `node poc-app/render-media.mjs`. Cờ `POC_MEDIA_FIXTURE=1` cho phép kiểm tra phần hậu kỳ khi chưa có clip AI và xuất bằng chứng nguồn rõ ràng.
 4. Chạy `poc-app/transcribe.py` với Python trong media venv để lấy timestamp Whisper, rồi xuất video lần nữa. Final subtitle dùng lại script gốc để sửa sai tên sản phẩm và số liệu.
 5. Chạy `node poc-app/provision-local.mjs wordpress-media` để đính kèm clip 9:16 vào bản nháp WordPress test. [Kết quả nghiệm thu](acceptance-local.md)
+
+### Một yêu cầu video đến bản nháp
+
+Gateway, Ollama và WordPress tiếp tục chạy trong Docker. API Windows ở cổng 18822 điều phối renderer Windows. `node poc-app/provision-local.mjs wordpress-video-worker` tạo application password và vai trò WordPress chỉ có quyền đọc, sửa nháp của tài khoản và upload media. Trong `.env` đặt `POC_VIDEO_WORKER=1`, tạo `POC_READ_TOKEN` riêng cho người theo dõi và khởi động API bằng `npm --prefix poc-app run start` từ thư mục project. Worker dùng CPU cho UMT5 và VAE, GPU cho diffusion. Chạy model chat và media theo lượt trên máy có 6 GB VRAM.
+
+```powershell
+node --env-file=.env poc-app/video-smoke.mjs
+node --env-file=.env poc-app/video-smoke.mjs --second
+```
+
+Script gọi API tạo video, kiểm tra idempotency, theo dõi trạng thái, tải đủ ba phiên bản và kiểm tra quyền duyệt. Bằng chứng ở `artifacts/local-integrations/video-<jobId>.json`. Log renderer, ảnh, cảnh nguồn, phụ đề và phát âm ở `artifacts/jobs/video/<jobId>/` với thư mục dữ liệu mặc định. Có thể gửi ảnh PNG bằng `--reference <file.png>`. Nếu job báo lỗi hoặc bị gián đoạn, xem bước dừng ở `GET /video-jobs/<jobId>` và chạy `node --env-file=.env poc-app/video-smoke.mjs --retry <jobId>`. Worker giữ storyboard và thành phẩm đã xác minh khi thử lại.
+
+Khi cần thử luồng ghép/upload nhanh, đặt thêm `POC_ALLOW_VIDEO_FIXTURES=1` và dùng `--fixture`. Bằng chứng fixture ghi rõ nguồn FFmpeg. Tài khoản reviewer đánh dấu được duyệt trong API local. Bài WordPress vẫn có trạng thái draft.
+
+Đối với luồng nội dung trên cùng API Windows, đặt `POC_CONTENT_CMS=1` để tự lưu bản Website vào WordPress bằng cùng tài khoản WordPress local. Chạy `node poc-app/smoke-local.mjs host`, `node poc-app/smoke-local.mjs host --second` và `node poc-app/smoke-local.mjs host --missing`. Hai brief đầy đủ phải trả bản nháp đủ kênh. Brief thiếu trả `NEEDS_INPUT` và `missingInfo`. Chạy `node --env-file=.env poc-app/close-draft.mjs host` để xác nhận phê duyệt bản nháp thứ nhất và đối chiếu receipt n8n.
+
+Khi Control UI cần đọc catalog hoặc trạng thái video của API Windows, xác nhận Docker truy cập được cổng API host rồi cấu hình lại MCP bằng `docker compose -f compose.yaml -f compose.integrations.yaml exec -T openclaw-gateway node /opt/poc/configure-gateway.mjs --host-api`. Đặt địa chỉ bind của API phù hợp với mạng Docker trên máy PoC. Kiểm tra policy mạng và dùng token riêng theo vai trò khi mở cổng API ngoài loopback.

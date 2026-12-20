@@ -2,7 +2,29 @@
 
 Môi trường Docker Desktop Linux trên Windows, OpenClaw 2026.12.16, Ollama Qwen3 0.6B cho demo cuối. Các bước media chạy trên RTX 3060 Laptop GPU 6 GB và các công cụ hậu kỳ trên máy host. Kết quả dưới đây dùng dữ liệu sản phẩm giả lập.
 
-## Content và tích hợp
+## Kiểm thử xuyên suốt sau cập nhật worker
+
+| Bài thử | Kết quả | Bằng chứng local |
+| --- | --- | --- |
+| Bình giữ nhiệt S-01 | Năm bản nháp qua Content Agent và Review Agent. n8n trả cùng ID, Website lưu WordPress draft `17`, reviewer duyệt trong API. | `b938dc12e8d9eb9659a880cf`, `artifacts/local-integrations/nestjs-draft.json`, `draft-approval.json` |
+| Đèn bàn L-02 | Năm bản nháp qua Content Agent và Review Agent. n8n trả cùng ID, Website lưu WordPress draft `18`, reviewer duyệt trong API. | `c5151989345eb0da47677be0`, `artifacts/local-integrations/nestjs-draft-second.json`, `draft-approval-second.json` |
+| Brief thiếu | Trả `NEEDS_INPUT` với `fact`, `audience`, `cta`, `brandVoice`, `keyword`. | `2511a3318c62d6c0824f12fd`, `artifacts/local-integrations/nestjs-draft-missing.json` |
+| Video bình giữ nhiệt | SD-Turbo và Wan VACE sinh ảnh và hai cảnh mới. Ba MP4 dài 4,71 giây. WordPress draft `11`, media `12`. | `becd26baee2603a3b2031771` |
+| Video đèn bàn | Hai cảnh mới, ba MP4 dài 5,63 giây. Lần đầu thiếu VRAM ở UMT5. Retry cùng ID, dùng CPU cho UMT5 và VAE, tạo WordPress draft `14`, media `15`. | `406905ee4097a43ede950cfb` |
+| WordPress gián đoạn | Bài thử fixture dừng tại `SAVING`, giữ đủ ba bản xuất. Khi WordPress chạy lại, cùng job lưu được draft `19`, media `20` và giữ metadata của ba file. | `dd4abdf29cbb211558e24016`, `video-dd4abdf29cbb211558e24016-cms-failure.json` |
+| Worker khởi động lại | Worker test ở cổng riêng bị dừng tại `STORYBOARD`. Sau khi khởi động lại, job chuyển `INTERRUPTED`, retry cùng ID hoàn tất đến draft `22`. | `1c0054426f448af1f972b482`, `artifacts/acceptance/worker-restart-649261e3-50d3-4299-b3fe-0d2dfc0d57c3/restart-evidence.json` |
+
+Hai job video thật nhận cùng ID khi gửi lại cùng brief và khóa idempotency. Đổi brief với cùng khóa trả `409`. Sau khi restart API, cả hai job và ba bản xuất của mỗi job truy xuất được. Preview dọc trên WordPress trả HTTP `200`, MIME `video/mp4`. Token đọc nhận `200` khi xem và `401` khi duyệt. Request đọc thiếu token nhận `401`. Gateway gọi MCP đọc catalog đèn bàn và trạng thái video qua host API thành công. Kiểm tra cổng 18792, 18821 và 18822 cho thấy listener trên `127.0.0.1`.
+
+Control UI gửi brief và hiển thị kết quả đèn bàn L-02. Backend xác nhận chính lượt chat đã gọi `read_product` bằng mã `UI-D18275F893E4`. Xem `artifacts/local-integrations/control-ui-chat.png` và `artifacts/jobs/mcp-traces/UI-D18275F893E4.json`.
+
+Đầu ra từng job nằm ở `artifacts/jobs/video/<jobId>/`. `storyboard-agent.json` ghi prompt và lời đọc, `attempt-<n>.log` ghi renderer, `export-evidence.json` ghi kích thước và stream, `subtitles.srt` ghi timing, `preview-contact-sheet.png` hỗ trợ đối chiếu khung hình. Hai job giữ lời đọc từ brief xác thực và lấy mốc thời gian từ Whisper. Whisper Tiny vẫn nhận sai một số cụm tiếng Việt. Cảnh tham chiếu của đèn bàn làm mất hình dáng sản phẩm. Hai lượt bấm duyệt kiểm tra quyền và chuyển trạng thái API. Video WordPress giữ trạng thái draft.
+
+Đợt kiểm thử nội dung dùng Qwen3 0.6B để trả câu chứa dữ kiện đã xác minh và nhận xét, backend áp dụng template theo kênh. Gateway nhận diện skill. Ca cấu trúc `7732a7df360171521b240de4` trả HTTP `502` khi buộc agent gọi function. Probe tối giản qua Gateway cũng trả `502` với Qwen3 1.7B. Luồng caption vẫn tạo được nháp. TC-02 cần thêm bằng chứng model thực thi skill và sinh schema.
+
+Vai trò WordPress `openclaw_draft_writer` có `read`, `edit_posts` và `upload_files`. Tài khoản dùng vai trò này tạo bản Website `25`, video draft `26` và media `27`, gọi lại nhận cùng ID. Xem `artifacts/local-integrations/wordpress-draft-writer.json`. Audit sâu ghi `0 critical`, `3 warning`, gồm relay auth cho browser, CDP qua HTTP trong mạng Docker và probe Gateway thiếu scope. Xem `artifacts/local-integrations/security-audit.json`.
+
+## Content và tích hợp từ lượt thử ban đầu
 
 - NestJS chạy Content Agent rồi Review Agent qua Gateway, validate bản nháp năm kênh và lưu theo job ID. Lần chạy thành công `d40ca8dc07dc6699fa2cc58b`, Content Agent `resp_5c6bc71a-4686-478e-9a82-875af4b61028`, Review Agent `resp_b6866ef3-7421-4330-91fe-80ff5cd9e6bc`. Chế độ local dùng agent để trả một câu đã xác nhận, backend tạo cấu trúc theo kênh. Model nhỏ chưa đủ ổn định để tự tạo JSON dài.
 - n8n nhận cùng job ID và trả xác nhận. Token tạo job nhận HTTP 401 khi gọi duyệt còn token reviewer chuyển job tới `APPROVED`. Bằng chứng ở `artifacts/local-integrations/draft-approval.json`.
@@ -27,6 +49,6 @@ Môi trường Docker Desktop Linux trên Windows, OpenClaw 2026.12.16, Ollama Q
 
 ## Runtime và giới hạn
 
-- OpenClaw đọc trang health của NestJS qua profile Chrome cách ly và lưu `artifacts/local-integrations/browser-openclaw.png`. Bài test session xác nhận cùng session nhớ đúng mã test, session mới không có mã, và agent trả lại đúng mã sau khi restart Gateway. Run kiểm tra sau restart `ade1bb29-b8f1-4904-acf3-251cef131be5`. Lượt chat qua CLI đạt. Bài tự động xác nhận phản hồi chính xác trên Control UI vượt thời gian chờ.
+- OpenClaw đọc trang health của NestJS qua profile Chrome cách ly và lưu `artifacts/local-integrations/browser-openclaw.png`. Bài test session xác nhận cùng session nhớ đúng mã test, session mới không có mã, và agent trả lại đúng mã sau khi restart Gateway. Run kiểm tra sau restart `ade1bb29-b8f1-4904-acf3-251cef131be5`. Lượt chat qua CLI đạt và kiểm tra Control UI được xác nhận ở lượt cập nhật worker.
 - Khi chạy nhiều công đoạn chung GPU và Docker, WSL từng treo và được khởi động lại với xác nhận. Kiểm tra lại các container đang chạy trước đó, gồm Omni/Inoxsonfa và DigiEdu staging. Chạy render video và load LLM theo lượt để giữ VRAM. Model 1.7B từng không khởi tạo được GPU cache. Demo cuối dùng 0.6B.
 - Phần triển khai trên Server công ty, Cloud API/Runway, và kết nối đúng hệ thống DigiAIPlatform/Omni đang chờ hạ tầng và quyền truy cập. Đối chứng media chạy local chứng minh pipeline tạo và lưu video. Việc mở tính năng cho người dùng thực cần thêm kiểm thử provider, role và môi trường lưu trữ.
