@@ -6,10 +6,10 @@ from pathlib import Path
 import numpy as np
 from faster_whisper import WhisperModel
 
-media = Path("artifacts/media")
+media = Path(os.environ.get("POC_MEDIA_DIR", "artifacts/media"))
 model = WhisperModel(
     "tiny", device="cpu", compute_type="int8", cpu_threads=2,
-    download_root="artifacts/runtime/whisper",
+    download_root=os.environ.get("POC_WHISPER_CACHE", "artifacts/runtime/whisper"),
 )
 results = []
 for audio in sorted(media.glob("voice-[12].wav")):

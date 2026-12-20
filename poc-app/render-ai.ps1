@@ -4,6 +4,9 @@ param(
     [string] $Backend = 'vulkan1',
     [ValidateSet('vulkan1','cpu')]
     [string] $TextBackend = 'vulkan1',
+    [ValidateSet('vulkan1','cpu')]
+    [string] $VaeBackend = 'cpu',
+    [string] $MediaDir,
     [ValidateRange(128,512)]
     [int] $VideoSize = 256,
     [ValidateRange(1,25)]
@@ -15,7 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $runtime = Join-Path $project 'artifacts/runtime'
-$media = Join-Path $project 'artifacts/media'
+$media = if ($MediaDir) { [IO.Path]::GetFullPath($MediaDir) } else { Join-Path $project 'artifacts/media' }
 $sd = Join-Path $runtime 'sd/sd-cli.exe'
 $null = New-Item -ItemType Directory -Force -Path $media
 
@@ -24,7 +27,12 @@ if ($Mode -in 'Image','All') {
     if ((Get-Item -LiteralPath $checkpoint).Length -ne 5214561328) {
         throw 'SD-Turbo checkpoint has not finished downloading.'
     }
-    & $sd --backend $Backend --offload-to-cpu --max-vram 4.5 -m $checkpoint -W 512 -H 512 --steps 2 --cfg-scale 1 --sampling-method euler_a --seed 42 -p 'Catalog studio photo of a plain silver steel tumbler on a neutral blue gray background, centered, no text, no logo' -o (Join-Path $media 'product-ai.png')
+    $imagePrompt = 'Catalog studio photo of a plain silver steel tumbler on a neutral blue gray background, centered, no text, no logo'
+    if ($MediaDir) {
+        $imageBoard = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $media 'storyboard-agent.json') | ConvertFrom-Json
+        $imagePrompt = "Catalog studio photo. $($imageBoard.scenes[0].prompt) No text or logo."
+    }
+    & $sd --backend $Backend --offload-to-cpu --max-vram 4.5 -m $checkpoint -W 512 -H 512 --steps 2 --cfg-scale 1 --sampling-method euler_a --seed 42 -p $imagePrompt -o (Join-Path $media 'product-ai.png')
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
@@ -33,15 +41,21 @@ if ($Mode -in 'Video','All') {
     $templates = 'https://raw.githubusercontent.com/leejet/stable-diffusion.cpp/da36a8e/dgl-templates/wan'
     $ffmpeg = (Get-ChildItem -Path (Join-Path $runtime 'ffmpeg') -Recurse -File -Filter ffmpeg.exe | Select-Object -First 1).FullName
     $board = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $media 'storyboard-agent.json') | ConvertFrom-Json
-    $prompts = [regex]::Matches(($board.storyboard -join [Environment]::NewLine), '(?im)Scene\s*[12]\s*\**\s*:\s*([^\r\n]+)')
+    $prompts = if ($board.scenes) { @($board.scenes | ForEach-Object { $_.prompt }) }
+        else { @([regex]::Matches(($board.storyboard -join [Environment]::NewLine), '(?im)Scene\s*[12]\s*\**\s*:\s*([^\r\n]+)') | ForEach-Object { $_.Groups[1].Value }) }
     if ($prompts.Count -ne 2) { throw 'Expected two scenes in the OpenClaw storyboard artifact.' }
     $run = [Guid]::NewGuid().ToString('N')
     $staged = @{}
     foreach ($scene in @('text','image')) {
         $index = if ($scene -eq 'text') { 0 } else { 1 }
-        $prompt = $prompts[$index].Groups[1].Value.Trim() + ' Neutral product studio. No text, no logo.'
+        $prompt = $prompts[$index].Trim() + ' Neutral product studio. No text, no logo.'
         $templateName = if ($scene -eq 'text') { 'wan2-1-vace-1-3b-txt2video.dgl' } else { 'wan2-1-vace-1-3b-ref2video.dgl' }
-        $source = (Invoke-WebRequest -UseBasicParsing -Uri "$templates/$templateName").Content
+        $templateFile = Join-Path $wan $templateName
+        if (-not (Test-Path -LiteralPath $templateFile)) {
+            $download = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri "$templates/$templateName").Content
+            [IO.File]::WriteAllText($templateFile, $download)
+        }
+        $source = [IO.File]::ReadAllText($templateFile)
         if ($scene -eq 'text') {
             $source = $source.Replace(
                 'saved_path = image::save(output_path, output_frames[:, :, :, 0])',
@@ -49,11 +63,11 @@ if ($Mode -in 'Video','All') {
             )
         }
         $source = $source.Replace(', audio = {}', '')
-        $source = $source.Replace('load_vae(vae_path, family = "wan2", params_backend = "cpu")',
-            'load_vae(vae_path, family = "wan2", backend = "cpu", params_backend = "cpu")')
+        $vaeResource = 'load_vae(vae_path, family = "wan2", backend = "{0}", params_backend = "cpu")' -f $VaeBackend
+        $source = $source.Replace('load_vae(vae_path, family = "wan2", params_backend = "cpu")', $vaeResource)
         $textResource = 'load_text_encoder(text_path, family = "wan2", backend = "{0}", params_backend = "cpu"' -f $TextBackend
         $source = $source.Replace('load_text_encoder(text_path, family = "wan2", params_backend = "cpu"', $textResource)
-        $script = Join-Path $wan "$scene.dgl"
+        $script = Join-Path $media "$scene-$run.dgl"
         [IO.File]::WriteAllText($script, $source)
         $avi = Join-Path $media "$scene-$run.avi"
         $settings = @(
@@ -67,7 +81,9 @@ if ($Mode -in 'Video','All') {
             '--dgl-arg', "frames=$VideoFrames", '--dgl-arg', 'fps=8', '--dgl-arg', "steps=$VideoSteps", '--dgl-arg', 'cfg_scale=3.0'
         )
         if ($scene -eq 'image') {
-            $settings += @('--dgl-arg', "first_frame_path=$(Join-Path $media 'product-ai.png')")
+            $reference = Join-Path $media 'reference.png'
+            if (-not (Test-Path -LiteralPath $reference)) { $reference = Join-Path $media 'product-ai.png' }
+            $settings += @('--dgl-arg', "first_frame_path=$reference")
         }
         & $sd @settings
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

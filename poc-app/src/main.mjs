@@ -8,38 +8,29 @@ import { json } from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { createVideoJobs } from './video-jobs.mjs';
+import { saveContentDraft } from './wordpress-video.mjs';
+import { briefSchema, channels, formatDrafts, lookupProduct, outputSchema, resolveBrief } from './content-brief.mjs';
 
 const token = process.env.POC_API_TOKEN;
 const reviewToken = process.env.POC_REVIEW_TOKEN;
+const readToken = process.env.POC_READ_TOKEN;
 const gatewayToken = process.env.OPENCLAW_GATEWAY_TOKEN;
 const gatewayUrl = process.env.POC_GATEWAY_URL ?? 'http://127.0.0.1:18792';
+const n8nWebhookUrl = process.env.POC_N8N_WEBHOOK_URL
+  ?? (process.platform === 'win32' ? 'http://127.0.0.1:15678/webhook/poc-content-received' : undefined);
 const dataDir = resolve(process.env.POC_DATA_DIR ?? '../artifacts/jobs');
 const captionMode = process.env.POC_AGENT_MODE === 'caption';
-if (!token || !reviewToken || token === reviewToken || !gatewayToken) {
-  throw new Error('Set distinct POC_API_TOKEN and POC_REVIEW_TOKEN, and set OPENCLAW_GATEWAY_TOKEN');
+const contentCms = process.env.POC_CONTENT_CMS === '1' ? {
+  cmsUrl: process.env.POC_WP_URL ?? 'http://127.0.0.1:18821',
+  credentialsPath: process.env.POC_WP_VIDEO_CREDENTIALS
+    ?? new URL('../../artifacts/local-integrations/wp-video-writer.local', import.meta.url),
+} : undefined;
+if (!token || !reviewToken || token === reviewToken || !gatewayToken || (readToken && [token, reviewToken].includes(readToken))) {
+  throw new Error('Set distinct API, reviewer and optional read-only tokens, plus OPENCLAW_GATEWAY_TOKEN');
 }
 await mkdir(dataDir, { recursive: true });
 
-const channels = ['Facebook', 'Website', 'Zalo', 'TikTok', 'YouTube'];
-const physicalProduct = {
-  id: 'POC-BINH-01',
-  name: 'Bình giữ nhiệt S-01',
-  capacity: '500 ml',
-  color: 'bạc',
-  audience: 'nhân viên văn phòng',
-  cta: 'Xem thông tin sản phẩm',
-};
-const briefSchema = z.object({
-  productId: z.literal(physicalProduct.id),
-  ctaUrl: z.string().url().startsWith('https://').optional(),
-}).strict();
-const outputSchema = z.object({
-  drafts: z.array(z.object({
-    platform: z.enum(['Facebook', 'Website', 'Zalo', 'TikTok', 'YouTube']),
-    title: z.string().min(1).max(180),
-    body: z.string().min(1).max(1500),
-  })).length(5).refine((items) => new Set(items.map(({ platform }) => platform)).size === channels.length),
-});
 const reviewSchema = z.object({
   decision: z.enum(['needs_revision', 'ready_for_human_review']),
   issues: z.array(z.string()).max(10),
@@ -56,7 +47,12 @@ const draftTool = {
         type: 'array',
         items: {
           type: 'object',
-          properties: { platform: { type: 'string', enum: channels }, title: textField, body: textField },
+          properties: {
+            platform: { type: 'string', enum: channels }, title: textField, body: textField,
+            cta: textField, caption: textField, hook: textField, script: textField, description: textField,
+            metaDescription: textField,
+            hashtags: { type: 'array', items: textField }, outline: { type: 'array', items: textField },
+          },
           required: ['platform', 'title', 'body'],
           additionalProperties: false,
         },
@@ -90,6 +86,11 @@ function authorized(header, secret) {
 
 function requireAccess(header, secret = token) {
   if (!authorized(header, secret)) throw new HttpException('Unauthorized', 401);
+}
+
+function requireRead(header) {
+  if ((readToken && authorized(header, readToken)) || authorized(header, reviewToken)) return;
+  requireAccess(header);
 }
 
 async function save(job) {
@@ -149,40 +150,36 @@ async function askAgent(agent, input, jobId, tool) {
   return { id: body.id, text };
 }
 
-function fromVerifiedCaption(caption) {
-  const facts = /S-01/i.test(caption) && /500\s*ml/i.test(caption) && /bạc/i.test(caption);
-  if (!facts || !/^[\p{L}\p{N}\s.,:;!?–—-]+$/u.test(caption) || caption.length > 180) {
-    throw new Error('Caption did not match the verified demo facts');
-  }
-  return outputSchema.parse({ drafts: [
-    { platform: 'Facebook', title: 'Bình giữ nhiệt S-01', body: `${caption}\n${physicalProduct.cta}. #BinhGiuNhiet #S01` },
-    { platform: 'Website', title: 'Bình giữ nhiệt S-01 500 ml', body: `Thông tin sản phẩm\n${caption}\n${physicalProduct.cta}.` },
-    { platform: 'Zalo', title: 'Thông tin sản phẩm S-01', body: `${caption}\n${physicalProduct.cta}.` },
-    { platform: 'TikTok', title: 'Giới thiệu S-01', body: `Mở cảnh sản phẩm. Lời giới thiệu: ${caption}\nKết cảnh: ${physicalProduct.cta}.` },
-    { platform: 'YouTube', title: 'Giới thiệu bình giữ nhiệt S-01', body: `Mở đầu: ${caption}\nKết thúc: ${physicalProduct.cta}.` },
-  ] });
-}
+const videoJobs = await createVideoJobs({ directory: dataDir, askAgent });
 
 async function runJob(job) {
   try {
+    const resolved = resolveBrief(job.brief);
+    if (resolved.missingInfo.length) {
+      job.status = 'NEEDS_INPUT';
+      job.missingInfo = resolved.missingInfo;
+      await save(job);
+      return;
+    }
     job.status = 'GENERATING';
     await save(job);
-    const brief = JSON.stringify({ ...physicalProduct, ...job.brief });
+    const brief = JSON.stringify(resolved);
     try {
       if (captionMode) throw new Error('Local caption mode selected');
-      const generation = await askAgent('content-agent', `Dùng dữ liệu đã xác thực ${brief}. Tạo đúng 5 bản nháp: Facebook, Website, Zalo, TikTok, YouTube, mỗi body dưới 20 từ. Chỉ dùng dữ kiện trong brief. Gọi return_content_drafts để trả kết quả.`, job.id, draftTool);
+      const generation = await askAgent('content-agent', `Áp dụng skill campaign-content. Dữ liệu đã xác thực: ${brief}. Tạo đúng 5 bản nháp và gọi return_content_drafts. Mỗi bản có platform, title, body. Facebook thêm cta và hashtags, Website thêm metaDescription và outline, Zalo thêm cta, TikTok thêm caption, hook, script và YouTube thêm description, script. Chỉ dùng dữ kiện trong brief.`, job.id, draftTool);
       job.contentRun = generation.id;
       job.content = decode(generation.text, outputSchema);
       job.contentMethod = 'agent-structured';
     } catch (error) {
       job.structuredContentError = error instanceof z.ZodError ? 'Schema validation failed' : error.message;
-      const generation = await askAgent('content-agent', 'Reply with exactly this Vietnamese sentence and nothing else: Bình giữ nhiệt S-01, dung tích 500 ml, màu bạc.', `${job.id}-caption`);
+      const approvedCaption = `${resolved.product.name}, ${resolved.product.fact}.`;
+      const generation = await askAgent('content-agent', `Reply with exactly this Vietnamese sentence and nothing else: ${approvedCaption}`, `${job.id}-caption`);
       job.contentRun = generation.id;
-      const caption = generation.text.trim();
-      if (caption !== 'Bình giữ nhiệt S-01, dung tích 500 ml, màu bạc.') {
-        throw new Error('Caption fallback did not preserve the exact approved fixture');
+      const caption = generation.text.trim().replace(/^(?:"|“)(.*)(?:"|”)$/u, '$1');
+      if (caption !== approvedCaption) {
+        throw new Error('Caption fallback did not preserve the exact approved facts');
       }
-      job.content = fromVerifiedCaption(caption);
+      job.content = formatDrafts(caption, resolved);
       job.contentMethod = 'agent-caption-and-platform-templates';
     }
     job.status = 'REVIEWING';
@@ -196,21 +193,25 @@ async function runJob(job) {
       job.structuredReviewError = error instanceof z.ZodError ? 'Schema validation failed' : error.message;
       const review = await askAgent('review-agent', `Verified facts and draft: ${brief} and ${JSON.stringify(job.content)}. Answer exactly PASS if only verified product facts are present. Otherwise answer exactly REVISE. Output one word only.`, `${job.id}-review`);
       job.reviewRun = review.id;
-      job.review = review.text.trim() === 'PASS'
+      job.review = /^PASS[.!]?$/i.test(review.text.trim())
         ? { decision: 'ready_for_human_review', issues: [] }
         : { decision: 'needs_revision', issues: ['Manual review required after the local model fallback.'] };
     }
-    job.status = job.review.decision === 'needs_revision' ? 'NEEDS_REVISION' : 'DRAFT';
+    if (job.review.decision === 'needs_revision') {
+      job.status = 'NEEDS_REVISION';
+    } else {
+      if (contentCms) job.cms = await saveContentDraft({ ...contentCms, job });
+      job.status = 'DRAFT';
+    }
   } catch (error) {
     job.status = 'FAILED';
     job.error = error instanceof SyntaxError || error instanceof z.ZodError
       ? 'Agent output failed schema validation'
       : error.message;
   }
-  await save(job);
-  if (process.env.POC_N8N_WEBHOOK_URL && ['DRAFT', 'NEEDS_REVISION'].includes(job.status)) {
+  if (n8nWebhookUrl && ['DRAFT', 'NEEDS_REVISION'].includes(job.status)) {
     try {
-      const result = await fetch(process.env.POC_N8N_WEBHOOK_URL, {
+      const result = await fetch(n8nWebhookUrl, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ jobId: job.id, status: job.status }),
@@ -223,8 +224,8 @@ async function runJob(job) {
     } catch {
       job.n8nReceipt = { delivered: false };
     }
-    await save(job);
   }
+  await save(job);
 }
 
 class PocController {
@@ -270,7 +271,7 @@ class PocController {
   }
 
   async read(header, id) {
-    requireAccess(header);
+    requireRead(header);
     return fetchJob(id);
   }
 
@@ -302,7 +303,54 @@ Headers('authorization')(PocController.prototype, 'approve', 0);
 Param('id')(PocController.prototype, 'approve', 1);
 
 class PocModule {}
-Module({ controllers: [PocController] })(PocModule);
+class VideoController {
+  create(header, key, input) {
+    requireAccess(header);
+    return videoJobs.create(key, input);
+  }
+
+  get(header, id) {
+    requireRead(header);
+    return videoJobs.get(id);
+  }
+
+  retry(header, id) {
+    requireAccess(header);
+    return videoJobs.retry(id);
+  }
+
+  approve(header, id) {
+    requireAccess(header, reviewToken);
+    return videoJobs.approve(id);
+  }
+
+  asset(header, id, name) {
+    requireRead(header);
+    return videoJobs.asset(id, name);
+  }
+}
+
+Controller('video-jobs')(VideoController);
+const videoEndpoint = [
+  ['create', Post(), 202],
+  ['get', Get(':id'), 200],
+  ['retry', Post(':id/retry'), 202],
+  ['approve', Post(':id/approve'), 200],
+  ['asset', Get(':id/assets/:name'), 200],
+];
+for (const [method, route, status] of videoEndpoint) {
+  const target = VideoController.prototype;
+  const property = Object.getOwnPropertyDescriptor(target, method);
+  route(target, method, property);
+  HttpCode(status)(target, method, property);
+  Headers('authorization')(target, method, 0);
+  if (method !== 'create') Param('id')(target, method, 1);
+}
+Headers('idempotency-key')(VideoController.prototype, 'create', 1);
+Body()(VideoController.prototype, 'create', 2);
+Param('name')(VideoController.prototype, 'asset', 2);
+
+Module({ controllers: [PocController, VideoController] })(PocModule);
 const app = await NestFactory.create(PocModule, { logger: ['error', 'warn'] });
 const express = app.getHttpAdapter().getInstance();
 express.all('/mcp', (req, res, next) => {
@@ -312,10 +360,42 @@ express.all('/mcp', (req, res, next) => {
 express.post('/mcp', json({ limit: '64kb' }), async (req, res) => {
   const server = new McpServer({ name: 'digitech-catalog-poc', version: '0.1.0' });
   server.registerTool('read_product', {
-    description: 'Read verified facts for the one synthetic product in the PoC catalog.',
-    inputSchema: { productId: z.literal(physicalProduct.id) },
+    description: 'Read verified facts for a synthetic product in the PoC catalog.',
+    inputSchema: {
+      productId: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/),
+      requestTag: z.string().regex(/^UI-[A-F0-9]{12}$/).optional(),
+    },
     annotations: { readOnlyHint: true },
-  }, async () => ({ content: [{ type: 'text', text: JSON.stringify(physicalProduct) }] }));
+  }, async ({ productId, requestTag }) => {
+    const product = lookupProduct(productId);
+    if (requestTag && product) {
+      const traceDir = resolve(dataDir, 'mcp-traces');
+      await mkdir(traceDir, { recursive: true });
+      await writeFile(resolve(traceDir, `${requestTag}.json`), JSON.stringify({
+        tool: 'read_product', productId, at: new Date().toISOString(),
+      }) + '\n', { mode: 0o600 });
+    }
+    return {
+      ...(!product ? { isError: true } : {}),
+      content: [{ type: 'text', text: product ? JSON.stringify(product) : 'Product not found' }],
+    };
+  });
+  if (process.env.POC_VIDEO_WORKER === '1') {
+    server.registerTool('read_video_job', {
+      description: 'Read the current status and preview for a local video job when the user provides its ID.',
+      inputSchema: { jobId: z.string().regex(/^[a-f0-9]{24}$/) },
+      annotations: { readOnlyHint: true },
+    }, async ({ jobId }) => {
+      try {
+        const job = await videoJobs.get(jobId);
+        const result = { jobId, status: job.status, cms: job.cms, exports: job.exports, error: job.error?.code };
+        return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+      } catch (error) {
+        if (!(error instanceof HttpException) || error.getStatus() !== 404) throw error;
+        return { isError: true, content: [{ type: 'text', text: 'Video job not found' }] };
+      }
+    });
+  }
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => { void server.close().catch(() => {}); });
   try {
@@ -326,4 +406,5 @@ express.post('/mcp', json({ limit: '64kb' }), async (req, res) => {
   }
 });
 express.all('/mcp', (_req, res) => res.sendStatus(405));
+express.post('/video-jobs', json({ limit: '1400kb' }));
 await app.listen(Number(process.env.POC_APP_PORT ?? 18822), process.env.POC_APP_BIND ?? '127.0.0.1');

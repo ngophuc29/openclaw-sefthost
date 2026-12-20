@@ -48,7 +48,7 @@ const config = {
     },
   } : {}),
   tools: {
-    allow: ['read', 'session_status', 'sessions_spawn', 'subagents', 'agents_wait', 'digitech__read_product', 'video_generate', 'image_generate', 'tts'],
+    allow: ['read', 'session_status', 'sessions_spawn', 'subagents', 'agents_wait', 'digitech__read_product', 'digitech__read_video_job', 'video_generate', 'image_generate', 'tts'],
     deny: [
       'exec', 'process', 'browser', 'nodes', 'gateway', 'group:web',
       'web_search', 'web_fetch', 'message', 'cron', 'automations',

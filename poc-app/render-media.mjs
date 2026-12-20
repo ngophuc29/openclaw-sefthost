@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const media = resolve('artifacts/media');
+const media = resolve(process.env.POC_MEDIA_DIR ?? 'artifacts/media');
 const ffmpeg = process.env.POC_FFMPEG;
 const ffprobe = process.env.POC_FFPROBE;
 const piper = process.env.POC_PIPER;
@@ -15,6 +16,13 @@ const scenes = [
   { voice: 'Bình giữ nhiệt S không một, dung tích năm trăm mi li lít.', file: 'text-scene.mp4' },
   { voice: 'Bình màu bạc. Xem thông tin sản phẩm.', file: 'image-scene.mp4' },
 ];
+if (process.env.POC_MEDIA_DIR) {
+  const board = JSON.parse(await readFile(resolve(media, 'storyboard-agent.json'), 'utf8'));
+  if (board.scenes?.length !== 2 || board.scenes.some((scene) => typeof scene.voice !== 'string' || !scene.voice.trim())) {
+    throw new Error('The video storyboard must include narration for both scenes');
+  }
+  scenes.forEach((scene, index) => { scene.voice = board.scenes[index].voice; });
+}
 
 function run(executable, args, input) {
   const r = spawnSync(executable, args, {
@@ -76,17 +84,23 @@ if (process.env.POC_MEDIA_FIXTURE === '1') {
 
 let offset = 0;
 const subtitles = [];
+for (const [index, scene] of scenes.entries()) {
+  run(piper, ['--model', voice, '--output_file', `voice-${index + 1}.wav`], scene.voice + '\n');
+}
+if (process.env.POC_PYTHON) {
+  run(process.env.POC_PYTHON, [fileURLToPath(new URL('./transcribe.py', import.meta.url))]);
+}
 const transcription = await exists('subtitle-asr-evidence.json')
   ? JSON.parse(await readFile(resolve(media, 'subtitle-asr-evidence.json'), 'utf8'))
   : [];
 for (const [index, scene] of scenes.entries()) {
   const speech = `voice-${index + 1}.wav`;
   const segment = `segment-${index + 1}.mp4`;
-  run(piper, ['--model', voice, '--output_file', speech], scene.voice + '\n');
   const seconds = Number(probe(speech, 'format=duration').format.duration);
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('Piper did not produce valid narration audio');
   const duration = Math.ceil((seconds + 0.25) * 24) / 24;
   const segments = transcription.find((item) => item.source === speech)?.segments;
-  const start = Math.max(0, segments?.[0]?.start ?? 0);
+  const start = Math.min(Math.max(0, segments?.[0]?.start ?? 0), Math.max(0, seconds - 0.1));
   const end = Math.min(seconds, segments?.at(-1)?.end ?? seconds);
   subtitles.push(`${index + 1}\n${timestamp(offset + start)} --> ${timestamp(offset + Math.max(start + 0.1, end))}\n${scene.voice}\n`);
   offset += duration;
@@ -113,7 +127,13 @@ for (const [ratio, width, height] of exports) {
   run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', 'master.mp4', '-vf',
     `${format},drawbox=x=24:y=24:w=108:h=36:color=black@0.7:t=fill,drawtext=text=DigiTech:x=32:y=34:fontsize=19:fontcolor=white,subtitles=subtitles.srt`,
     '-c:v', 'libx264', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', file]);
-  metadata.push({ ratio, file, ...probe(file, 'stream=width,height,codec_type,codec_name:format=duration') });
+  const result = probe(file, 'stream=width,height,codec_type,codec_name:format=duration');
+  const video = result.streams?.find((stream) => stream.codec_type === 'video');
+  if (video?.width !== width || video.height !== height
+      || !result.streams.some((stream) => stream.codec_type === 'audio') || !(Number(result.format?.duration) > 0)) {
+    throw new Error(`Invalid video or missing narration in ${file}`);
+  }
+  metadata.push({ ratio, file, ...result });
 }
 await writeFile(resolve(media, 'export-evidence.json'), JSON.stringify({ fixtureSources, exports: metadata }, null, 2) + '\n');
 console.log(JSON.stringify(metadata));

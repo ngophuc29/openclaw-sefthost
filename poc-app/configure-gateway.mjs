@@ -31,19 +31,30 @@ const patch = {
   } } },
 };
 
+if (process.argv.includes('--host-api')) {
+  patch.mcp.servers.digitech.url = 'http://host.docker.internal:18822/mcp';
+  patch.mcp.servers.digitech.toolFilter.include.push('read_video_job');
+  const configured = spawnSync(process.execPath, ['dist/index.js', 'config', 'get', 'tools.allow', '--json'], {
+    encoding: 'utf8',
+  });
+  if (configured.status !== 0) throw new Error('The Gateway tool allowlist could not be read');
+  const allow = JSON.parse(configured.stdout);
+  patch.tools = { allow: [...new Set([...allow, 'digitech__read_video_job'])] };
+}
+
 if (process.argv.includes('--local-models')) {
   patch.models = { providers: { ollama: {
     api: 'ollama',
     apiKey: 'ollama-local',
     baseUrl: 'http://ollama:11434',
     models: [
-      { id: 'qwen3:0.6b', name: 'Qwen3 0.6B', contextWindow: 8192 },
-      { id: 'qwen3:1.7b', name: 'Qwen3 1.7B', contextWindow: 8192 },
+      { id: 'qwen3:0.6b', name: 'Qwen3 0.6B', contextWindow: 8192, params: { num_ctx: 8192, keep_alive: '0s' } },
+      { id: 'qwen3:1.7b', name: 'Qwen3 1.7B', contextWindow: 8192, params: { num_ctx: 8192, keep_alive: '0s' } },
     ],
   } } };
   patch.agents = { entries: {
-    'content-agent': { model: 'ollama/qwen3:1.7b' },
-    'review-agent': { model: 'ollama/qwen3:1.7b' },
+    'content-agent': { model: 'ollama/qwen3:0.6b' },
+    'review-agent': { model: 'ollama/qwen3:0.6b' },
   } };
 }
 

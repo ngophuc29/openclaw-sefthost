@@ -94,7 +94,7 @@ if (command === 'n8n') {
   const evidence = { workflowId: workflow.id, accepted: valid.status, rejected: invalid.status, reply };
   await writeFile(`${output}/n8n-webhook.json`, JSON.stringify(evidence, null, 2) + '\n');
   console.log(evidence);
-} else if (['wordpress', 'wordpress-media'].includes(command)) {
+} else if (['wordpress', 'wordpress-media', 'wordpress-video-worker'].includes(command)) {
   const wp = ['run', '--rm', '--no-deps', '-T', 'wp-cli'];
   try {
     docker([...wp, 'core', 'is-installed']);
@@ -104,6 +104,40 @@ if (command === 'n8n') {
       '--title=DigiTech OpenClaw PoC', '--admin_user=poc-admin', '--admin_email=admin@example.invalid',
       '--skip-email', '--prompt=admin_password'], password + '\n');
     await writeFile(`${output}/wp-admin-password.local`, password + '\n', { mode: 0o600 });
+  }
+  if (command === 'wordpress-video-worker') {
+    const writer = 'poc-video-writer';
+    const role = 'openclaw_draft_writer';
+    const localFile = `${output}/wp-video-writer.local`;
+    const roles = docker([...wp, 'role', 'list', '--field=role']).split(/\s+/);
+    if (!roles.includes(role)) docker([...wp, 'role', 'create', role, 'OpenClaw Draft Writer']);
+    docker([...wp, 'cap', 'add', role, 'read', 'edit_posts', 'upload_files']);
+    const registered = docker([...wp, 'user', 'list', '--field=user_login']).split(/\s+/);
+    if (!registered.includes(writer)) {
+      docker([...wp, 'user', 'create', writer, 'video-worker@example.invalid',
+        `--role=${role}`, '--porcelain']);
+    } else {
+      docker([...wp, 'user', 'set-role', writer, role]);
+    }
+    const caps = docker([...wp, 'cap', 'list', role]).split(/\s+/);
+    if (caps.includes('publish_posts') || caps.includes('edit_others_posts')) {
+      throw new Error('The WordPress draft writer has publication or delegated edit rights');
+    }
+    try {
+      const existing = JSON.parse(await readFile(localFile, 'utf8'));
+      if (existing.username !== writer || !existing.applicationPassword) throw new Error('Invalid local credential file');
+      console.log('WordPress video writer already configured.');
+      process.exit(0);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    const applicationPassword = docker([...wp, 'user', 'application-password', 'create',
+      writer, 'Local OpenClaw video worker', '--porcelain']);
+    await writeFile(localFile, JSON.stringify({ username: writer, applicationPassword }) + '\n', {
+      flag: 'wx', mode: 0o600,
+    });
+    console.log('Configured the local WordPress video writer.');
+    process.exit(0);
   }
   const keyName = `PoC-${Date.now()}`;
   const appPassword = docker([...wp, 'user', 'application-password', 'create', 'poc-admin', keyName, '--porcelain']);
@@ -158,5 +192,5 @@ if (command === 'n8n') {
     }
   }
 } else {
-  throw new Error('Select n8n, wordpress, or wordpress-media.');
+  throw new Error('Select n8n, wordpress, wordpress-media, or wordpress-video-worker.');
 }
