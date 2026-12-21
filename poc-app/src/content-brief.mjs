@@ -60,14 +60,14 @@ export function formatDrafts(caption, { product, ctaUrl }) {
   const { name, keyword, cta: ctaText } = product;
   const cta = ctaUrl ? `${ctaText} · ${ctaUrl}` : ctaText;
   const headline = `Thông tin về ${name}`;
-  const outline = ['Giới thiệu sản phẩm', 'Thông số đã xác nhận'];
+  const outline = ['Giới thiệu sản phẩm', 'Thông số đã xác nhận', 'Đối tượng sử dụng'];
   const tiktokScript = `Mở cảnh sản phẩm. Lời đọc: ${caption}\nKết cảnh: ${cta}.`;
   const youtubeScript = `Mở đầu: ${caption}\nKết thúc: ${cta}.`;
   return outputSchema.parse({ drafts: [
     { platform: 'Facebook', title: name, body: `${caption}\n${cta}.`, cta, hashtags: ['#GioiThieuSanPham'] },
     {
       platform: 'Website', title: `${name} | ${keyword}`, metaDescription: caption, outline,
-      body: `${outline[0]}\n${caption}\n\n${outline[1]}\n${product.fact}\n${cta}.`,
+      body: `${outline[0]}\n${caption}\n\n${outline[1]}\n${product.fact}\n\n${outline[2]}\nDành cho ${product.audience}.\n${cta}.`,
     },
     { platform: 'Zalo', title: headline, body: `${caption}\n${cta}.`, cta },
     { platform: 'TikTok', title: name, body: tiktokScript, caption, hook: headline, script: tiktokScript },

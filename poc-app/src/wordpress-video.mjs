@@ -29,14 +29,14 @@ async function wordpress({ cmsUrl, credentialsPath }) {
   return request;
 }
 
-async function ensureDraft(request, { slug, id, title, content }) {
+async function ensureDraft(request, { slug, id, title, content, excerpt }) {
   const posts = await request('posts', { query: { slug, status: 'any', context: 'edit' } });
   // WordPress may keep the slug empty for a draft. The deterministic title identifies it on retry.
   const matches = posts.length ? posts : await request('posts', {
     query: { search: id, status: 'any', context: 'edit' },
   });
   const post = matches.find((item) => item.title?.raw === title) ?? await request('posts', {
-    json: { slug, title, content, status: 'draft' },
+    json: { slug, title, content, excerpt, status: 'draft' },
   });
   if (post.status !== 'draft') throw new Error('The existing WordPress post is no longer a draft');
   return post;
@@ -45,10 +45,14 @@ async function ensureDraft(request, { slug, id, title, content }) {
 export async function saveContentDraft({ cmsUrl, credentialsPath, job }) {
   const request = await wordpress({ cmsUrl, credentialsPath });
   const website = job.content.drafts.find(({ platform }) => platform === 'Website');
-  const content = website.body.split(/\n+/).map((line) => `<p>${esc(line)}</p>`).join('\n');
+  const headings = new Set(website.outline.map((heading) => heading.trim()));
+  const content = website.body.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const text = line.replace(/^#{1,6}\s+/, '');
+    return headings.has(text) ? `<h2>${esc(text)}</h2>` : `<p>${esc(line)}</p>`;
+  }).join('\n');
   const post = await ensureDraft(request, {
     slug: `openclaw-content-${job.id}`, id: job.id,
-    title: `${website.title} [OpenClaw ${job.id}]`, content,
+    title: `${website.title} [OpenClaw ${job.id}]`, content, excerpt: esc(website.metaDescription),
   });
   return { draftId: post.id, status: post.status };
 }
