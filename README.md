@@ -4,7 +4,7 @@ PoC nội bộ cho OpenClaw self-host và luồng sản xuất nội dung, ảnh
 
 - [Nghiên cứu OpenClaw và kiến trúc PoC](research-openclaw-ai-video-v1.1.50.md)
 - [Triển khai và chạy thử local](deploy/README.md)
-- [Tự chạy source và test TC-01 đến TC-14 bằng prompt và CLI](deploy/local-manual-test.md)
+- [Tự chạy source và test TC-01 đến TC-14 bằng prompt và CLI](local-manual-test.md)
 - [Kết quả nghiệm thu đã ghi nhận](deploy/acceptance-local.md)
 - [Quy chuẩn hoàn thành local](deploy/local-definition-of-done.md)
 

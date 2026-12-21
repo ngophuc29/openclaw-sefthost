@@ -1,6 +1,6 @@
 # Chạy và nghiệm thu OpenClaw self-host trên Windows
 
-Dùng hướng dẫn này để dựng OpenClaw trên máy và tự kiểm tra TC-01 đến TC-14 bằng dữ liệu mẫu. Làm xong [Phần A · Cài đặt](#phần-a--cài-đặt-một-lần) rồi bắt đầu [Phần B · Kiểm thử](#phần-b--kiểm-thử-từng-ca). [Tiêu chí nghiệm thu](local-definition-of-done.md) · [Kết quả các lượt trước](acceptance-local.md)
+Dùng hướng dẫn này để dựng OpenClaw trên máy và tự kiểm tra TC-01 đến TC-14 bằng dữ liệu mẫu. Làm xong [Phần A · Cài đặt](#phần-a--cài-đặt-một-lần) rồi bắt đầu [Phần B · Kiểm thử](#phần-b--kiểm-thử-từng-ca). [Tiêu chí nghiệm thu](deploy/local-definition-of-done.md) · [Kết quả các lượt trước](deploy/acceptance-local.md)
 
 **Đi nhanh** · [Chat và Skill](#nhóm-1--chat-skill-api-và-trí-nhớ) · [Ví dụ TC-04](#tc-04--http-api-mcp-và-gateway-webhook) · [Ảnh và video](#nhóm-2--ảnh-video-và-giọng-đọc) · [Nội dung và WordPress](#nhóm-3--nội-dung-wordpress-và-phân-quyền) · [Phục hồi](#phần-c--kiểm-tra-phục-hồi-trước-khi-coi-local-ổn-định)
 
@@ -76,7 +76,7 @@ Test-Path .env
 
 Các lệnh test trong tài liệu dùng cổng Gateway `18792`. Nếu máy đã có `.env` với cổng khác, nhờ người cài đặt xác nhận địa chỉ trước khi test. Tùy chọn cho TC-09 là dùng model nhận giọng nói mạnh hơn lúc render. Mở `.env` bằng Notepad, thêm hoặc cập nhật dòng `POC_WHISPER_MODEL=large-v3-turbo`, rồi lưu trước khi mở API Windows ở A4.
 
-**Kiểm tra bộ tạo ảnh và video.** Copy cả khối dưới vào **cửa sổ A**. Khối này tìm các chương trình và model mà worker cần để tạo ảnh, lồng tiếng và xuất video. Máy PoC đã có bộ này trong `artifacts/runtime`. Máy mới chỉ clone source cần chuẩn bị bộ media trước khi thử TC-07 đến TC-09. [Runtime media](README.md#media-cục-bộ-trên-windows)
+**Kiểm tra bộ tạo ảnh và video.** Copy cả khối dưới vào **cửa sổ A**. Khối này tìm các chương trình và model mà worker cần để tạo ảnh, lồng tiếng và xuất video. Máy PoC đã có bộ này trong `artifacts/runtime`. Máy mới chỉ clone source cần chuẩn bị bộ media trước khi thử TC-07 đến TC-09. [Runtime media](deploy/README.md#media-cục-bộ-trên-windows)
 
 ```powershell
 $mediaFiles = @(
@@ -800,4 +800,4 @@ Ghi lại tên archive và kết quả restore. Thư mục staging chỉ dùng �
 | TC-10 đến TC-14 | Hai brief hợp lệ và một brief thiếu, n8n receipt, kiểm tra idempotency, draft/media ID, preview, quyền và audit. |
 | Phục hồi | Job lỗi và retry cùng ID, kiểm tra restart worker, backup và restore sang staging. |
 
-Với mỗi ca ghi `Pass / Fail / Partial / Blocked`, commit code, model, job ID, kết quả và đường dẫn bằng chứng. Dùng kết quả của lượt chạy mới để quyết định độ ổn định. Nếu pipeline tạo video đạt nhưng hình sản phẩm sai, ghi riêng lỗi chất lượng ảnh. Nếu nhóm vận hành bắt buộc tạo job trực tiếp từ prompt, ghi riêng yêu cầu giao diện đó trước khi mang bản hiện tại lên staging hoặc production. [Quy chuẩn nghiệm thu local](local-definition-of-done.md) · [Phương án tích hợp DigiAIPlatform/Omni](../research-openclaw-ai-video-v1.1.50.md)
+Với mỗi ca ghi `Pass / Fail / Partial / Blocked`, commit code, model, job ID, kết quả và đường dẫn bằng chứng. Dùng kết quả của lượt chạy mới để quyết định độ ổn định. Nếu pipeline tạo video đạt nhưng hình sản phẩm sai, ghi riêng lỗi chất lượng ảnh. Nếu nhóm vận hành bắt buộc tạo job trực tiếp từ prompt, ghi riêng yêu cầu giao diện đó trước khi mang bản hiện tại lên staging hoặc production. [Quy chuẩn nghiệm thu local](deploy/local-definition-of-done.md) · [Phương án tích hợp DigiAIPlatform/Omni](research-openclaw-ai-video-v1.1.50.md)
