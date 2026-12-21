@@ -2,6 +2,7 @@
 
 PoC nội bộ cho OpenClaw self-host và luồng sản xuất nội dung, ảnh, video trên Docker.
 
+- [BRD và phân tích yêu cầu](BRD-openclaw-self-host-v1.1.50.md)
 - [Nghiên cứu OpenClaw và kiến trúc PoC](research-openclaw-ai-video-v1.1.50.md)
 - [Triển khai và chạy thử local](deploy/README.md)
 - [Tự chạy source và test TC-01 đến TC-14 bằng prompt và CLI](local-manual-test.md)
