@@ -1,6 +1,20 @@
 # Nạp catalog DigiTech vào OpenClaw local
 
-Hướng dẫn này dành cho máy đã chạy PoC. Anh sẽ đưa một danh sách sản phẩm hoặc dịch vụ đã xác nhận vào API Windows. OpenClaw tra danh sách khi cần thông tin để trả lời hoặc tạo bản nháp. Mỗi lần sửa dữ liệu, chỉ cần khởi động lại API Windows để nạp lại file.
+Hướng dẫn này dành cho máy đã chạy PoC. Dùng đồng bộ trực tiếp với Omni cho catalog tenant `info`. Có thể dùng file local để chạy thử khi chưa có kết nối Omni.
+
+## Đồng bộ trực tiếp trên web
+
+1. Bật các dịch vụ theo [hướng dẫn chạy lại OpenClaw](Huong-dan-chay-lai-OpenClaw.md). Nếu vừa cập nhật source, chạy `npm.cmd --prefix poc-app ci` trước khi bật API Windows.
+2. Mở [Đồng bộ catalog Omni](http://127.0.0.1:18822/catalog/admin). Nhập `POC_REVIEW_TOKEN` từ `.env`, email và mật khẩu Omni. Tài khoản Omni cần quyền đọc dịch vụ của tenant `info`.
+3. Chọn phạm vi **Chỉ lấy dịch vụ được bật cho đại lý đọc** hoặc bỏ chọn để lấy toàn bộ mục tài khoản có quyền đọc. Đây là phạm vi đọc của Omni. Phạm vi đưa ra cho khách hàng cần được xác nhận riêng trước khi mở truy cập bên ngoài PoC.
+4. Nếu đã xác nhận một nhóm khách hàng chung, điền **Đối tượng mặc định cho bản nháp**. Bấm **Đồng bộ từ Omni** và chờ trang hiện số dịch vụ cùng thời điểm cập nhật.
+5. Mở Control UI và chat với Content Agent. Nếu chưa cài plugin tra catalog, làm bước 3 ở dưới một lần. Ví dụ tra cứu `Bên mình có giải pháp nào giúp viết nội dung trên Zalo không?` hoặc tạo nháp `Viết 5 bản nháp giới thiệu giải pháp tạo nội dung trên Zalo dành cho chủ cửa hàng.`
+
+Backend tải đủ các trang rồi cập nhật danh sách dùng chung ngay. Khi đồng bộ lỗi, danh sách cũ tiếp tục phục vụ. Bản đồng bộ gần nhất được nạp lại khi API khởi động. Mật khẩu Omni và JWT chỉ dùng cho lượt đồng bộ. Trang quản trị báo trạng thái khi anh bấm **Xem lần đồng bộ gần nhất** với token người duyệt.
+
+## Dùng file local khi cần
+
+API ưu tiên bản đồng bộ Omni gần nhất. Các bước dùng file dưới đây áp dụng khi môi trường chưa có bản đồng bộ.
 
 ## 1. Tạo file catalog
 
