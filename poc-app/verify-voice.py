@@ -38,8 +38,9 @@ def inspect(directory, model, ffmpeg, ffprobe, required):
     ], timeout=30))
     cues = list(read_cues(directory / "subtitles.srt"))
     script = json.loads((directory / "storyboard-agent.json").read_text(encoding="utf-8"))
-    if [text for _, _, text in cues] != [scene["voice"] for scene in script["scenes"]]:
-        raise ValueError(f"{directory} subtitles differ from the verified narration")
+    expected_subtitles = [" ".join(scene.get("subtitle", scene["voice"]).split()) for scene in script["scenes"]]
+    if [text for _, _, text in cues] != expected_subtitles:
+        raise ValueError(f"{directory} subtitles differ from the verified script")
     pcm = subprocess.check_output([
         ffmpeg, "-v", "error", "-i", str(primary), "-map", "0:a:0",
         "-af", "aresample=16000:async=1", "-ac", "1", "-f", "s16le", "-",

@@ -14,7 +14,7 @@ const runtime = resolve(process.env.POC_MEDIA_RUNTIME ?? join(project, 'artifact
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const assetTypes = new Map([
   ['product-9x16.mp4', 'video/mp4'], ['product-16x9.mp4', 'video/mp4'], ['product-1x1.mp4', 'video/mp4'],
-  ['product-ai.png', 'image/png'], ['subtitles.srt', 'application/x-subrip'],
+  ['product-ai.png', 'image/png'], ['reference.png', 'image/png'], ['subtitles.srt', 'application/x-subrip'],
 ]);
 const stages = ['STORYBOARD', 'RENDERING', 'ASSEMBLING', 'SAVING'];
 const hashes = /^[a-f0-9]{24}$/;
@@ -22,10 +22,12 @@ const briefSchema = z.object({
   title: z.string().trim().min(2).max(100),
   description: z.string().trim().min(10).max(600),
   visualBrief: z.string().trim().min(10).max(300),
-  narration: z.tuple([z.string().trim().min(3).max(140), z.string().trim().min(3).max(140)]),
+  narration: z.tuple([z.string().trim().min(3).max(140), z.string().trim().min(3).max(140)]).optional(),
+  subtitleLines: z.tuple([z.string().trim().min(3).max(140), z.string().trim().min(3).max(140)]).optional(),
+  cta: z.string().trim().min(3).max(140).optional(),
   referenceImageBase64: z.string().min(32).max(1_350_000).optional(),
-  renderMode: z.enum(['model', 'fixture']).default('model'),
-}).strict();
+  renderMode: z.enum(['model', 'reference', 'fixture']).default('model'),
+}).strict().refine((brief) => brief.renderMode !== 'reference' || !!brief.referenceImageBase64);
 
 async function writeJson(path, data) {
   const temporary = `${path}.${randomUUID()}.tmp`;
@@ -107,6 +109,7 @@ class StoryboardFormatError extends Error {
 }
 
 export function parseStoryboard(text, brief) {
+  const narration = brief.narration ?? [brief.description, brief.cta ?? 'Xem thông tin sản phẩm.'];
   // Models may repeat a heading as a standalone display tag immediately before the real heading.
   const storyboard = text
     .replace(/^[ \t]*\[\[[ \t]*Scene[ \t]*(\d+)[ \t]*:[ \t]*\]\][ \t]*\r?\n(?=(?:[ \t]*\r?\n)*[ \t]*\**Scene[ \t]*\1[ \t]*\**[ \t]*:)/gim, '')
@@ -120,12 +123,18 @@ export function parseStoryboard(text, brief) {
       .replace(/[*`]/g, '').replace(/\s+/g, ' ').replace(/^[\s:-]+|[\s:-]+$/g, '');
     if (description.length < 3) throw new StoryboardFormatError('Video Agent returned an empty scene');
     const prompt = `${brief.visualBrief} ${description.slice(0, 350)}`;
-    return { mode: index === 0 ? 'text' : 'image', prompt, voice: brief.narration[index], durationSeconds: 2.125 };
+    return {
+      mode: index === 0 ? 'text' : 'image', prompt, voice: narration[index],
+      ...(brief.subtitleLines && { subtitle: brief.subtitleLines[index] }), durationSeconds: 2.125,
+    };
   });
 }
 
 export async function generateStoryboard(job, mediaDir, askAgent) {
-  const prompt = `Create a storyboard for this verified visual brief: ${job.brief.visualBrief}. Return two plain English lines, starting with "Scene 1:" and "Scene 2:" once each. Omit Markdown, bracketed labels, and repeated headings. The first scene is a text-to-video studio shot. The second is a close-up using the product reference image. Return descriptions only, without asking for confirmation or using tools.`;
+  const sceneDirection = job.brief.renderMode === 'reference'
+    ? 'Use the supplied product photograph for both shots, with a gentle push in and a pull out. Keep the whole product visible and preserve its design.'
+    : 'The first scene is a text-to-video studio shot. The second is a close-up using the product reference image.';
+  const prompt = `Create a storyboard for this verified visual brief: ${job.brief.visualBrief}. Return two plain English lines, starting with "Scene 1:" and "Scene 2:" once each. Omit Markdown, bracketed labels, and repeated headings. ${sceneDirection} Return descriptions only, without asking for confirmation or using tools.`;
   const session = `video-${job.id}-${job.attempt}`;
   for (const repair of [false, true]) {
     const result = await askAgent('video-agent', repair
@@ -189,7 +198,7 @@ export async function createVideoJobs({ directory, askAgent }) {
         await stage(job, 'STORYBOARD');
         const { runId, scenes } = await generateStoryboard(job, mediaDir, askAgent);
         await writeJson(join(mediaDir, 'storyboard-agent.json'), {
-          runId, scenes, narrationSource: 'verified brief',
+          runId, title: job.brief.title, scenes, narrationSource: job.brief.narration ? 'verified brief' : 'brief description and CTA',
         });
         job.storyboardRun = runId;
         job.storyboard = scenes;
@@ -231,16 +240,25 @@ export async function createVideoJobs({ directory, askAgent }) {
         await stage(job, 'ASSEMBLING');
         await execute(process.execPath, [join(app, 'render-media.mjs')], {
           mediaDir, log, timeout: 240_000,
-          env: { ...env, POC_MEDIA_FIXTURE: job.brief.renderMode === 'fixture' ? '1' : '0' },
+          env: {
+            ...env,
+            POC_MEDIA_FIXTURE: job.brief.renderMode === 'fixture' ? '1' : '0',
+            POC_MEDIA_REFERENCE: job.brief.renderMode === 'reference' ? '1' : '0',
+          },
         });
         const evidence = await readJson(join(mediaDir, 'export-evidence.json'));
-        if (evidence.exports?.length !== 3 || (job.brief.renderMode === 'model' && evidence.fixtureSources.length)) {
+        const referenceCut = job.brief.renderMode === 'reference';
+        if (evidence.exports?.length !== 3 || (job.brief.renderMode === 'model' && (evidence.fixtureSources.length || evidence.visualSource))
+          || (referenceCut && evidence.visualSource?.method !== 'reference-pan-and-zoom')) {
           throw new Error('Expected all three verified exports for the selected render mode');
         }
         job.exports = evidence.exports.map(({ ratio, file, format }) => ({
           ratio, file, duration: Number(format.duration), url: `/video-jobs/${job.id}/assets/${file}`,
         }));
-        job.provenance = job.brief.renderMode === 'fixture' ? 'ffmpeg-fixture' : 'sd-turbo-and-wan-vace';
+        job.provenance = {
+          fixture: 'ffmpeg-fixture', model: 'sd-turbo-and-wan-vace', reference: 'reference-image-and-ffmpeg',
+        }[job.brief.renderMode];
+        if (referenceCut) job.visualSource = evidence.visualSource;
         await save(job);
       }
 

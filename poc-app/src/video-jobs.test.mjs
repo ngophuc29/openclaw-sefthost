@@ -18,6 +18,16 @@ test('accept display tags as the only headings when each has a description', () 
   deepStrictEqual(parseStoryboard(wrapped, brief), parseStoryboard(plain, brief));
 });
 
+test('build narration from verified brief facts and CTA when lines are omitted', () => {
+  const automaticBrief = { visualBrief: brief.visualBrief, description: 'Đèn bàn mẫu L-02, màu trắng.', cta: 'Xem thông tin đèn bàn.' };
+  deepStrictEqual(parseStoryboard(plain, automaticBrief).map(({ voice }) => voice),
+    [automaticBrief.description, automaticBrief.cta]);
+  deepStrictEqual(parseStoryboard(plain, { ...automaticBrief, narration: brief.narration }).map(({ voice }) => voice), brief.narration);
+  const subtitleLines = ['Đèn bàn L-02, 5 W.', 'Xem thông tin.'];
+  deepStrictEqual(parseStoryboard(plain, { ...brief, subtitleLines }).map(({ voice, subtitle }) => [voice, subtitle]),
+    [[brief.narration[0], subtitleLines[0]], [brief.narration[1], subtitleLines[1]]]);
+});
+
 test('reject missing, genuinely repeated, extra and empty scenes', () => {
   for (const response of [
     'Scene 1: A lamp on a desk.',
