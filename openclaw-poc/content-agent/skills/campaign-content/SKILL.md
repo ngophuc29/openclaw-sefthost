@@ -5,7 +5,7 @@ description: Create five platform-specific drafts from one approved product brie
 
 # Tạo nội dung từ một brief sản phẩm
 
-Khi người dùng gọi `$campaign_content`, dùng tool MCP `digitech__campaign_content` với đối số `command` là mã catalog hoặc toàn bộ JSON brief. Nếu người dùng có `requestTag`, truyền nguyên giá trị đó vào tool. Tool kiểm tra brief và tạo bản nháp theo quy tắc của từng kênh. Trả kết quả tool với `briefId`, `drafts` và `missingInfo`.
+Với câu tự nhiên hoặc khi người dùng gọi $campaign_content, gọi digitech__campaign_content. Nếu đã có mã catalog, chỉ truyền mã trong trường command, ví dụ {"command":"POC-KE-03"}. Nếu người dùng cung cấp brief đầy đủ, truyền JSON brief dưới dạng chuỗi trong command. Khi có requestTag, truyền nguyên giá trị đó. Trả briefId, drafts và missingInfo từ kết quả tool.
 
 1. Đọc brief, liệt kê các dữ kiện thiếu trong `missingInfo`. Dừng trước khi viết nếu thiếu dữ kiện bắt buộc.
 2. Chỉ dùng thông số, thông tin sản phẩm và link được cung cấp. Nếu CTA cần link mà brief chưa có link, giữ CTA bằng văn bản và báo thiếu link.

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 
 export const channels = ['Facebook', 'Website', 'Zalo', 'TikTok', 'YouTube'];
@@ -20,6 +21,7 @@ const catalog = new Map([
     brandVoice: 'Gọn và rõ', keyword: 'kệ gỗ 40 cm',
   }],
 ]);
+const importedCatalog = new Map();
 const fields = ['name', 'fact', 'audience', 'cta', 'brandVoice', 'keyword'];
 const optionalText = (max = 150) => z.string().trim().min(1).max(max).optional();
 export const briefSchema = z.object({
@@ -31,16 +33,34 @@ export const briefSchema = z.object({
   ctaUrl: z.string().url().startsWith('https://').max(500).optional(),
 }).strict();
 
+export async function loadProductCatalog(path) {
+  const records = z.array(briefSchema.extend({
+    product: briefSchema.shape.product.unwrap().required({ name: true }),
+  })).min(1).parse(JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, '')));
+  const additions = new Map();
+  for (const { productId, product, ctaUrl } of records) {
+    if (catalog.has(productId) || importedCatalog.has(productId) || additions.has(productId) || productId === 'POC-INCOMPLETE') {
+      throw new Error(`Catalog code is duplicated or reserved: ${productId}`);
+    }
+    additions.set(productId, { ...product, id: productId, ...(ctaUrl && { ctaUrl }) });
+  }
+  for (const [id, product] of additions) importedCatalog.set(id, product);
+  return additions.size;
+}
+
 export function lookupProduct(productId) {
-  return catalog.get(productId);
+  return importedCatalog.get(productId) ?? catalog.get(productId);
 }
 
 export function resolveBrief(brief) {
-  const product = { ...(lookupProduct(brief.productId) ?? {}), ...brief.product, id: brief.productId };
+  const imported = importedCatalog.get(brief.productId);
+  const product = imported
+    ? { ...brief.product, ...imported }
+    : { ...catalog.get(brief.productId), ...brief.product, id: brief.productId };
   return {
     product,
     missingInfo: fields.filter((field) => !product[field]),
-    ctaUrl: brief.ctaUrl,
+    ctaUrl: imported?.ctaUrl ?? brief.ctaUrl,
   };
 }
 

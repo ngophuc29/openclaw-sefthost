@@ -10,7 +10,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { createVideoJobs } from './video-jobs.mjs';
 import { saveContentDraft } from './wordpress-video.mjs';
-import { briefSchema, channels, formatDrafts, lookupProduct, outputSchema, resolveBrief } from './content-brief.mjs';
+import { briefSchema, channels, formatDrafts, loadProductCatalog, lookupProduct, outputSchema, resolveBrief } from './content-brief.mjs';
 
 const token = process.env.POC_API_TOKEN;
 const reviewToken = process.env.POC_REVIEW_TOKEN;
@@ -28,6 +28,10 @@ const contentCms = process.env.POC_CONTENT_CMS === '1' ? {
 } : undefined;
 if (!token || !reviewToken || token === reviewToken || !gatewayToken || (readToken && [token, reviewToken].includes(readToken))) {
   throw new Error('Set distinct API, reviewer and optional read-only tokens, plus OPENCLAW_GATEWAY_TOKEN');
+}
+if (process.env.POC_CATALOG_FILE) {
+  const count = await loadProductCatalog(resolve(process.env.POC_CATALOG_FILE));
+  console.log(`Loaded ${count} products from the local catalog file`);
 }
 await mkdir(dataDir, { recursive: true });
 
@@ -360,7 +364,7 @@ express.all('/mcp', (req, res, next) => {
 express.post('/mcp', json({ limit: '64kb' }), async (req, res) => {
   const server = new McpServer({ name: 'digitech-catalog-poc', version: '0.1.0' });
   server.registerTool('read_product', {
-    description: 'Read verified facts for a synthetic product in the PoC catalog.',
+    description: 'Read verified facts for an exact code in the local product catalog.',
     inputSchema: {
       productId: z.string().regex(/^[A-Za-z0-9_-]{1,60}$/),
       requestTag: z.string().regex(/^UI-[A-F0-9]{12}$/).optional(),
@@ -383,7 +387,8 @@ express.post('/mcp', json({ limit: '64kb' }), async (req, res) => {
   server.registerTool('campaign_content', {
     description: 'Validate a catalog ID or JSON brief and apply the campaign-content skill to preview five drafts.',
     inputSchema: {
-      command: z.string().trim().min(1).max(3000),
+      command: z.string().trim().min(1).max(3000)
+        .describe('Exact catalog code, such as POC-KE-03, or a serialized JSON brief. Exclude surrounding request text.'),
       requestTag: z.string().regex(/^UI-[A-F0-9]{12}$/).optional(),
     },
     annotations: { readOnlyHint: true },
