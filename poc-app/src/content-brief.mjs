@@ -33,19 +33,28 @@ export const briefSchema = z.object({
   ctaUrl: z.string().url().startsWith('https://').max(500).optional(),
 }).strict();
 
-export async function loadProductCatalog(path) {
+export function prepareProductCatalog(input, { replace = false } = {}) {
   const records = z.array(briefSchema.extend({
     product: briefSchema.shape.product.unwrap().required({ name: true }),
-  })).min(1).parse(JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, '')));
+  })).parse(input);
   const additions = new Map();
   for (const { productId, product, ctaUrl } of records) {
-    if (catalog.has(productId) || importedCatalog.has(productId) || additions.has(productId) || productId === 'POC-INCOMPLETE') {
+    if (catalog.has(productId) || (!replace && importedCatalog.has(productId)) || additions.has(productId) || productId === 'POC-INCOMPLETE') {
       throw new Error(`Catalog code is duplicated or reserved: ${productId}`);
     }
     additions.set(productId, { ...product, id: productId, ...(ctaUrl && { ctaUrl }) });
   }
-  for (const [id, product] of additions) importedCatalog.set(id, product);
-  return additions.size;
+  return () => {
+    if (replace) importedCatalog.clear();
+    for (const [id, product] of additions) importedCatalog.set(id, product);
+    return additions.size;
+  };
+}
+
+export async function loadProductCatalog(path) {
+  const records = JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''));
+  if (!Array.isArray(records) || !records.length) throw new Error('The catalog file must contain at least one product');
+  return prepareProductCatalog(records)();
 }
 
 export function lookupProduct(productId) {

@@ -13,6 +13,7 @@
     "@nestjs/core": "10.4.22",
     "@nestjs/platform-express": "10.4.22",
     "express": "4.21.2",
+    "html-to-text": "9.0.5",
     "playwright-core": "1.66.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",

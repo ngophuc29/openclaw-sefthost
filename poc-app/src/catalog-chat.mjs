@@ -27,8 +27,11 @@ function findProducts(message, query) {
 }
 
 export function replyToCatalogPrompt(message) {
-  const query = normalize(message);
+  let query = normalize(message);
   const wantsDraft = /^(?:(?:ban|anh|chi|giup|cho|toi|minh|em|hay|vui long|muon|can)\s+)*(?:soan|viet|tao)\b.{0,45}\b(?:ban nhap|bai dang|bai viet|bai facebook|noi dung|kich ban|caption)\b/.test(query);
+  const target = wantsDraft ? message.match(/(?:dành cho|danh cho|đối tượng\s*:)\s+([^.!?\n]{1,150})[.!?]?\s*$/iu) : null;
+  const audience = target?.[1].trim();
+  if (audience) query = normalize(message.slice(0, target.index));
   const asksCatalog = /\b(?:san pham|dich vu|giai phap|khoa hoc|cong suat|thong so|danh muc|goi tu van|gia bao nhieu|tra cuu|thong tin|ben minh co|lam duoc gi|la gi|tim hieu)\b/.test(query);
   const matches = findProducts(message, query);
   const namedProduct = matches.some((product) => normalize(product.name) === query);
@@ -52,7 +55,8 @@ export function replyToCatalogPrompt(message) {
     return `${title}\n\n${detail}${product.audience ? `\n\nPhù hợp với ${markdown(product.audience)}.` : ''}`;
   }
 
-  const resolved = resolveBrief({ productId: product.id });
+  const resolved = resolveBrief({ productId: product.id, ...(audience && { product: { audience } }) });
+  if (audience) resolved.product.audience = audience;
   if (resolved.missingInfo.length) {
     const fieldNames = { name: 'tên', fact: 'mô tả đã xác nhận', audience: 'đối tượng', cta: 'lời kêu gọi', brandVoice: 'giọng thương hiệu', keyword: 'từ khóa' };
     return `${title}\n\nCần bổ sung ${resolved.missingInfo.map((field) => fieldNames[field]).join(', ')} trước khi soạn bản nháp.`;

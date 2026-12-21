@@ -30,6 +30,7 @@ test('catalog replies match plain Vietnamese requests and ask when a product is 
   assert.doesNotMatch(facebook, /### Website/);
   const five = replyToCatalogPrompt('Viết 5 bản nháp giới thiệu giải pháp tạo nội dung trên Zalo.');
   assert.equal(five.match(/^### /gm).length, 5);
+  assert.match(replyToCatalogPrompt('Viết 5 bản nháp giới thiệu giải pháp tạo nội dung trên Zalo dành cho chủ cửa hàng.'), /Dành cho chủ cửa hàng/);
   assert.match(replyToCatalogPrompt('Khóa học AI quản trị có thông tin gì?'), /nhiều bản ghi cùng tên/);
   assert.match(replyToCatalogPrompt('Bên mình có dịch vụ sửa máy bay không?'), /chưa tìm được mục phù hợp/);
   assert.equal(replyToCatalogPrompt('Xin chào'), undefined);

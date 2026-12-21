@@ -12,6 +12,7 @@ import { createVideoJobs } from './video-jobs.mjs';
 import { saveContentDraft } from './wordpress-video.mjs';
 import { briefSchema, channels, formatDrafts, loadProductCatalog, lookupProduct, outputSchema, resolveBrief } from './content-brief.mjs';
 import { replyToCatalogPrompt } from './catalog-chat.mjs';
+import { createOmniCatalog, mountOmniCatalog } from './omni-catalog.mjs';
 
 const token = process.env.POC_API_TOKEN;
 const reviewToken = process.env.POC_REVIEW_TOKEN;
@@ -30,11 +31,14 @@ const contentCms = process.env.POC_CONTENT_CMS === '1' ? {
 if (!token || !reviewToken || token === reviewToken || !gatewayToken || (readToken && [token, reviewToken].includes(readToken))) {
   throw new Error('Set distinct API, reviewer and optional read-only tokens, plus OPENCLAW_GATEWAY_TOKEN');
 }
-if (process.env.POC_CATALOG_FILE) {
+await mkdir(dataDir, { recursive: true });
+const omniCatalog = await createOmniCatalog(resolve(dataDir, 'omni-catalog.snapshot'));
+if (omniCatalog.status().syncedAt) {
+  console.log(`Loaded ${omniCatalog.status().count} services from the synced Omni catalog`);
+} else if (process.env.POC_CATALOG_FILE) {
   const count = await loadProductCatalog(resolve(process.env.POC_CATALOG_FILE));
   console.log(`Loaded ${count} products from the local catalog file`);
 }
-await mkdir(dataDir, { recursive: true });
 
 const reviewSchema = z.object({
   decision: z.enum(['needs_revision', 'ready_for_human_review']),
@@ -358,6 +362,7 @@ Param('name')(VideoController.prototype, 'asset', 2);
 Module({ controllers: [PocController, VideoController] })(PocModule);
 const app = await NestFactory.create(PocModule, { logger: ['error', 'warn'] });
 const express = app.getHttpAdapter().getInstance();
+mountOmniCatalog(express, omniCatalog, (header) => authorized(header, reviewToken));
 const catalogChatInput = z.object({ message: z.string().trim().min(1).max(4000) }).strict();
 express.post('/catalog/chat', (req, res, next) => {
   if (!authorized(req.headers.authorization, token)) return res.status(401).json({ error: 'Unauthorized' });
