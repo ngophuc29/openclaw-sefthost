@@ -109,4 +109,4 @@ Mỗi ca lưu môi trường, cấu hình/model, đầu vào thử nghiệm, k�
 11. Báo cáo đánh giá khả năng ứng dụng vào DigiAIPlatform/Omni.
 12. Đề xuất kiến trúc và lộ trình thử nghiệm cho AI Content Studio, AI Video Studio, AI Marketing Planner và AI Marketing Automation.
 
-Tài liệu đối chiếu sau triển khai gồm [báo cáo nghiên cứu](research-openclaw-ai-video-v1.1.50.md), [hướng dẫn tự chạy thử](local-manual-test.md) và [biên bản nghiệm thu local](deploy/acceptance-local.md).
+Tài liệu đối chiếu sau triển khai gồm [báo cáo nghiên cứu](research-openclaw-ai-video-v1.1.50.md), [hướng dẫn tự chạy thử](Huong-dan-chay-va-kiem-thu-OpenClaw.md) và [biên bản nghiệm thu local](deploy/acceptance-local.md).
