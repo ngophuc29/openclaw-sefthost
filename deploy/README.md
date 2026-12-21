@@ -110,6 +110,16 @@ Script gọi API tạo video, kiểm tra idempotency, theo dõi trạng thái v�
 
 Nếu SD-Turbo báo hết VRAM, `POC_VIDEO_IMAGE_BACKEND=cpu` cho phép tạo ảnh trên CPU. Nếu Wan báo lỗi cấp phát bộ nhớ cho T5, `POC_VIDEO_TEXT_PARAMS_BACKEND=disk` cho phép thử dùng trọng số từ đĩa. Thiết lập này vẫn cần RAM để chạy đồ thị mã hóa. Sau khi sửa `.env`, khởi động lại API Windows trước khi retry.
 
+### Bản video giữ hình sản phẩm
+
+Khi mục tiêu là giới thiệu đúng hình dáng sản phẩm, gửi PNG đã được duyệt cùng job `renderMode: "reference"`. OpenClaw vẫn chuẩn bị storyboard. FFmpeg tạo chuyển động camera nhẹ từ chính ảnh đó, chừa vùng riêng cho tiêu đề và phụ đề, rồi lưu ba tỷ lệ và bản nháp WordPress. Ảnh tham chiếu được gắn với đầu ra bằng SHA-256. Bản nháp chờ người có quyền duyệt hình ảnh.
+
+```powershell
+node --env-file=.env poc-app/video-smoke.mjs --second --reference-cut --reference poc-app/samples/l02-reference.png
+```
+
+`l02-reference.png` là ảnh đèn giả lập do SD-Turbo chạy local tạo ra. Khi làm video cho sản phẩm thật, dùng ảnh đã xác nhận của đúng mẫu. Với `--auto-script`, worker lấy `description` và CTA để tạo lời đọc từ nội dung brief đã cung cấp. Nếu có `narration`, hai câu đó được ưu tiên. Bản giữ hình có provenance `reference-image-and-ffmpeg`. Dùng chế độ `model` để thử năng lực sinh chuyển động của Wan từ text và ảnh.
+
 Khi cần thử luồng ghép/upload nhanh, đặt thêm `POC_ALLOW_VIDEO_FIXTURES=1` và dùng `--fixture`. Bằng chứng fixture ghi rõ nguồn FFmpeg. Tài khoản reviewer đánh dấu được duyệt trong API local. Bài WordPress vẫn có trạng thái draft.
 
 Đối với luồng nội dung trên cùng API Windows, đặt `POC_CONTENT_CMS=1` để tự lưu bản Website vào WordPress bằng cùng tài khoản WordPress local. Chạy `node poc-app/smoke-local.mjs host`, `node poc-app/smoke-local.mjs host --second` và `node poc-app/smoke-local.mjs host --missing`. Hai brief đầy đủ phải trả bản nháp đủ kênh. Brief thiếu trả `NEEDS_INPUT` và `missingInfo`. Chạy `node --env-file=.env poc-app/close-draft.mjs host` để xác nhận phê duyệt bản nháp thứ nhất và đối chiếu receipt n8n.

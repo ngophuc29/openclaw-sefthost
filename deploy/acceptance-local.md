@@ -1,6 +1,37 @@
-# Kết quả nghiệm thu PoC cục bộ — 20/12/2026
+# Kết quả nghiệm thu PoC cục bộ — 20–21/12/2026
 
 Môi trường Docker Desktop Linux trên Windows, OpenClaw 2026.12.16, Ollama Qwen3 0.6B cho demo cuối. Các bước media chạy trên RTX 3060 Laptop GPU 6 GB và các công cụ hậu kỳ trên máy host. Kết quả dưới đây dùng dữ liệu sản phẩm giả lập.
+
+## Đối chiếu 12 đầu ra bàn giao
+
+| # | Đầu ra | Tình trạng và tài liệu |
+| --- | --- | --- |
+| 1 | OpenClaw self-hosted | Đã chạy trên Docker Desktop local. Server công ty đang chờ môi trường được cấp để nghiệm thu Docker Engine, truy cập Control UI và Domain/TLS nếu cần. |
+| 2 | Docker Compose và cấu hình | Có [Compose Gateway](../compose.yaml), [Compose tích hợp](../compose.integrations.yaml) và hướng dẫn cấu hình cho local. Phần media đang dùng runtime trên host Windows. |
+| 3 | Hướng dẫn cài đặt và vận hành | Có [runbook triển khai](README.md), [hướng dẫn tự chạy](local-manual-test.md) tách Setup và Test, kèm câu chat và CLI tương ứng ở các bước có thể chạy qua chat. |
+| 4 | Cấu hình AI Model Provider | Đã chạy Ollama, SD-Turbo, Wan, Piper và Whisper local. [Cấu hình hybrid](../research-openclaw-ai-video-v1.1.50.md#mô-hình-hybrid--local-llm-và-cloud-api) mô tả đường Cloud. Cần credential và môi trường được cấp để chạy Cloud API. |
+| 5 | Danh sách tính năng đã khảo sát | [Báo cáo tính năng](../research-openclaw-ai-video-v1.1.50.md#2-nghiên-cứu-các-tính-năng-của-openclaw) có định nghĩa, cơ chế và từng nhóm khả năng. |
+| 6 | Kết quả từng test case | [Ma trận TC-01 đến TC-14](../research-openclaw-ai-video-v1.1.50.md#ma-trận-kiểm-thử-và-bằng-chứng) ghi 14/14 Pass trong phạm vi chức năng local qua các lượt thử đã lưu. Chất lượng hình ảnh và giọng đọc của từng video có bằng chứng riêng. |
+| 7 | Agent và Custom Skill mẫu | Có [Content, Review và Video Agent](../openclaw-poc/README.md) và Custom Skill `campaign-content` chạy qua MCP local. |
+| 8 | Demo AI Content | Hai sản phẩm cho năm kênh, brief thiếu trả dữ kiện cần bổ sung. Website đi qua WordPress draft và có bước duyệt riêng. |
+| 9 | Demo AI Video | Có MP4 synth từ text và ảnh qua Wan VACE. Bản demo giới thiệu đèn giữ ảnh tham chiếu và có ba tỷ lệ, lời đọc, phụ đề và preview WordPress. |
+| 10 | Demo API và webhook | Có NestJS, Gateway API, webhook n8n và WordPress REST local, kèm kiểm thử token, lặp request và lưu nháp. |
+| 11 | Đánh giá DigiAIPlatform | [Báo cáo tích hợp](../research-openclaw-ai-video-v1.1.50.md#5-ai-content-production-và-tích-hợp-digiaiplatform) đối chiếu luồng hiện có và mô hình kết nối. Đã thử với NestJS/n8n/CMS local. Kết nối DigiAIPlatform/Omni thật chờ endpoint, danh tính và tenant test. |
+| 12 | Đề xuất kiến trúc và bước tiếp theo | [Thiết kế Omni](../research-openclaw-ai-video-v1.1.50.md#62-hướng-tích-hợp-nếu-pilot-cần-dùng-thường-xuyên) giao Omni quản lý job, asset và quyền duyệt. Báo cáo có phạm vi pilot và đề xuất Content Studio, Video Studio, Marketing Planner và Automation. |
+
+## Bản demo đèn bàn L-02 giữ nguyên hình sản phẩm
+
+- Job `ec5d068bf894ead0c95a5e5b` chạy từ Video Agent qua worker Windows đến `DRAFT`, xuất MP4 9:16 `720×1280`, 16:9 `1280×720` và 1:1 `720×720`. Cả ba bản dài 5,792 giây, dùng H.264/AAC và có phụ đề viết `L-02`, `5 W`. Kiểm tra khung hình lấy mẫu mỗi giây cho cả ba tỷ lệ xác nhận chao, thân và chân đèn luôn nằm trong khung, chữ nằm ngoài vùng sản phẩm.
+- Ảnh minh họa [L-02](../poc-app/samples/l02-reference.png) được tạo bằng SD-Turbo. `reference.png` của job có cùng SHA-256 với ảnh mẫu, `export-evidence.json` ghi nguồn `reference-pan-and-zoom`, API trả `reference-image-and-ffmpeg`. Endpoint ảnh yêu cầu token và trả `401` khi thiếu token. Bản demo dùng ảnh giả lập. Để làm video catalog thật, thay ảnh bằng ảnh đúng SKU đã được phép sử dụng.
+- WordPress draft `58` liên kết media `59`. Preview trả HTTP `200` với `video/mp4` và có cùng SHA-256 với file dọc tại máy. Chạy lệnh ở [TC-08, ca E](local-manual-test.md#tc-08--tạo-video-và-xuất-ba-tỷ-lệ) để tạo lại. Video, phụ đề, log, ảnh ghép kiểm tra khung hình và bằng chứng nguồn nằm ở `artifacts/jobs/video/ec5d068bf894ead0c95a5e5b/`.
+- Whisper Large V3 Turbo đọc lại audio từ MP4 cuối và nhận đủ tên đèn bàn, mã `L02`, `5W`, màu trắng và CTA. Sai lệch lớn nhất giữa mốc lời đọc và phụ đề là 165 ms, dưới ngưỡng 450 ms. Ba tỷ lệ dùng cùng track AAC. Bằng chứng trong `voice-acceptance.json`. Lần chạy song song với một job khác gặp thiếu RAM, lần chạy riêng đã đạt.
+- Bản demo giữ ảnh và tạo chuyển động bằng zoom. Bằng chứng text-to-video và image-to-video bằng Wan vẫn ở các lượt render model riêng, trong đó bản đèn `dbce20986280671a4d611706` có lỗi biến dạng sản phẩm.
+- Chế độ reference thiếu ảnh trả `400`. Lệnh `--fixture --draft-only` chạy lại thành công với job `05f187471440b84d269295f4`, WordPress draft `61`, media `62` và đủ ba tỷ lệ. Job ghi rõ nguồn `ffmpeg-fixture`.
+
+## Kiểm tra lại nội dung, SEO và quyền truy cập ngày 21/12
+
+- Bình S-01 `69ff22fe40c51b8d1c951fb8` và đèn L-02 `e288e52f5383938e270f85db` có hai run ID agent, đủ năm kênh, receipt n8n khớp job và bản Website trong WordPress draft `53` và `57`. Đọc lại WordPress REST xác nhận ba thẻ H2, đoạn trích chứa đúng `metaDescription` và cả hai bài ở trạng thái `draft`. Brief `293307d7d95598c2f9dc8cba` trả `NEEDS_INPUT` và yêu cầu đủ năm trường còn thiếu.
+- Kiểm thử quyền trên job chuẩn `6a7d1f941f94e6a8d6b64ac8` đạt cả 10 phép thử. Gateway deep audit trả `0 critical`, `0 warning`. CDP truy cập được từ loopback Gateway và bị cô lập khỏi API container.
 
 ## Chạy lại các ca lỗi từ hướng dẫn tự kiểm thử
 

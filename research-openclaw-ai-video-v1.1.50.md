@@ -268,6 +268,8 @@ Sau đó, trong Control UI, đính kèm một ảnh sản phẩm test và yêu c
 
 Script-to-video là quy trình ghép nhiều bước. OpenClaw điều phối phần sáng tạo và gọi provider, còn bước xuất file do worker hậu kỳ thực hiện. Nếu provider audio hoặc một công đoạn chưa đạt, demo phần chạy được và đánh dấu đúng công đoạn chưa đạt. Bài demo video hoàn chỉnh đạt khi clip ghép xem được và lời đọc, phụ đề, logo đã được kiểm tra. [Media generation](https://docs.openclaw.ai/tools/media-overview) · [Text-to-speech](https://docs.openclaw.ai/tools/tts) · [FFmpeg filters](https://ffmpeg.org/ffmpeg-filters.html)
 
+Khi video dùng để giới thiệu một sản phẩm cụ thể, PoC dùng ảnh tham chiếu đã xác nhận cho cả hai cảnh và chỉ thay đổi độ phóng. Video Agent soạn storyboard. Worker tạo giọng đọc và phụ đề, xuất ba tỷ lệ, ghi mã SHA-256 của ảnh nguồn và lưu WordPress draft. Đây là cách dùng cho demo L-02 sau khi cảnh Wan làm biến dạng chao và chân đèn. Khi dùng cho catalog thật, người vận hành cung cấp ảnh đúng SKU đã được phép sử dụng. Luồng Wan vẫn dùng để đánh giá khả năng sinh chuyển động từ văn bản và ảnh. [Cách chạy bản giữ hình](deploy/local-manual-test.md#tc-08--tạo-video-và-xuất-ba-tỷ-lệ)
+
 ## 5. AI Content Production và tích hợp DigiAIPlatform
 
 ### 5.1. Một brief, năm bản nháp
@@ -413,7 +415,7 @@ Các file chỉ dẫn có sẵn trong [workspace mẫu cho PoC](openclaw-poc/REA
 | TC-13 | P0 | WordPress hoặc CMS test tạo và đọc được bản nháp, lưu ID và bằng chứng trạng thái. | Pass local · hai draft Website, hai draft video có MP4 phát qua WordPress. Thử lỗi CMS trên fixture rồi retry, giữ ba bản xuất đã tạo. |
 | TC-14 | P0 | Auth Gateway, quyền tool, kênh nội bộ, người duyệt và quyền truy cập job được kiểm tra ở cả đường hợp lệ và bị từ chối. | Pass local · ba token tách quyền. CDP chỉ nghe loopback nội bộ Gateway. Audit sâu và probe đạt, có 0 critical và 0 warning. |
 
-Kết quả hiện tại của ma trận chức năng local là **14/14 Pass**. Chất lượng nhận diện sản phẩm đèn bàn vẫn là điều kiện riêng của nghiệm thu hình ảnh video local. [Bằng chứng nghiệm thu local](deploy/acceptance-local.md)
+Kết quả ma trận chức năng local là **14/14 Pass** qua các lượt thử đã lưu. Demo giới thiệu sản phẩm dùng bản giữ ảnh tham chiếu và có bằng chứng kiểm tra hình, tiếng, phụ đề theo từng bản xuất. [Bằng chứng nghiệm thu local](deploy/acceptance-local.md)
 
 Điều kiện nghiệm thu deployment, Cloud Model, Gateway, Agent, log, backup và Security được đối chiếu với kết quả ngày 1. Kiểm tra Local LLM theo khả năng hạ tầng. Với media, lưu file thực tế hoặc ghi rõ giới hạn đã xác định. So sánh chất lượng và thao tác tay trên cùng brief. Đối chứng 12 lượt Gen-4.5 ở mục 4 là vòng mở rộng khi đủ ngân sách và thời gian.
 

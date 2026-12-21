@@ -571,6 +571,26 @@ Nếu job dừng ở `STORYBOARD` với mã `INVALID_STORYBOARD`, xem `storyboar
 
 Nếu job dừng ở `RENDERING`, xem `attempt-<n>.log` trong thư mục job. Khi log ghi `SD 2.x` hoặc `sd_turbo.safetensors` rồi báo Vulkan hết bộ nhớ, đặt `POC_VIDEO_IMAGE_BACKEND=cpu` trong `.env`, lưu file, khởi động lại API Windows ở cửa sổ B và retry cùng ID. Cấu hình này đổi riêng bước tạo ảnh đầu tiên. Wan vẫn dùng GPU cho cảnh video.
 
+**Ca E · Giữ đúng hình sản phẩm để làm clip giới thiệu.** Để xem trước storyboard, chọn **Video Agent** trong Control UI và dán câu sau.
+
+```text
+Soạn storyboard hai cảnh giới thiệu đèn bàn L-02 màu trắng, công suất 5 W. Cả hai cảnh dùng cùng một ảnh, giữ trọn chao, thân và chân đèn. Cảnh đầu phóng gần nhẹ, cảnh sau lùi nhẹ. Chỉ viết hai dòng tiếng Anh, mở đầu bằng Scene 1: và Scene 2:.
+```
+
+Để gửi đúng câu đó bằng CLI, dán dòng sau trong **cửa sổ A**. Cả hai thao tác trả về storyboard để đọc trước.
+
+```powershell
+Send-PocPrompt -Agent 'video-agent' -Text 'Soạn storyboard hai cảnh giới thiệu đèn bàn L-02 màu trắng, công suất 5 W. Cả hai cảnh dùng cùng một ảnh, giữ trọn chao, thân và chân đèn. Cảnh đầu phóng gần nhẹ, cảnh sau lùi nhẹ. Chỉ viết hai dòng tiếng Anh, mở đầu bằng Scene 1: và Scene 2:.'
+```
+
+Để tạo MP4 và nháp WordPress, dán tiếp dòng dưới trong **cửa sổ A**. Worker gọi Video Agent cho job rồi chạy hậu kỳ. Job dùng ảnh đèn mẫu trong repo và giữ nguyên thiết kế trong cả hai cảnh. Khi làm cho một sản phẩm thật, thay đường dẫn sau `--reference` bằng PNG đã xác nhận, dung lượng tối đa 1 MB, mỗi chiều tối đa 2048 px.
+
+```powershell
+node --env-file=.env poc-app/video-smoke.mjs --second --reference-cut --reference poc-app/samples/l02-reference.png
+```
+
+**Kết quả cần thấy.** Job về `DRAFT`, in `draftId` và `previewUrl`. Mở preview để kiểm tra cả chao, thân, chân đèn và các dòng chữ. Kiểm tra ba tỷ lệ trong thư mục `artifacts/jobs/video/<jobId>/`, dùng mã in sau dòng `Video job`. Lời đọc mẫu phát âm mã sản phẩm theo tiếng Việt. Phụ đề hiển thị `L-02` và `5 W`. Chế độ này dùng ảnh tham chiếu làm nguồn hình. Hai ca `model` ở trên kiểm tra Wan text-to-video và image-to-video.
+
 ### TC-09 · Giọng Việt, phụ đề và timing
 
 **Thao tác tay.** Mở MP4 dọc và `subtitles.srt` trong thư mục job. Nghe mã sản phẩm, công suất hoặc dung tích, màu và CTA. So thời điểm bắt đầu và kết thúc từng câu với chữ trên video. Kết quả cần chấm lấy từ file video và phụ đề.
