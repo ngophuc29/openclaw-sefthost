@@ -59,7 +59,29 @@ Nếu kết quả đã là `http://host.docker.internal:18822/mcp`, sang bước
 docker compose -f compose.yaml -f compose.integrations.yaml exec -T openclaw-gateway node /opt/poc/configure-gateway.mjs --host-api
 ```
 
-## 3. Tra và tạo nháp từ catalog
+## 3. Bật tra catalog bằng câu tự nhiên trong Control UI
+
+Bước này cài plugin local cho **Content Agent**. Anh chỉ làm một lần sau khi cập nhật source có thư mục `poc-app/catalog-chat-plugin`. Giữ API Windows đang chạy, rồi dán cả khối trong cửa sổ PowerShell còn lại tại thư mục dự án.
+
+```powershell
+docker compose exec -T openclaw-gateway mkdir -p /home/node/.openclaw/digitech-catalog-chat
+docker compose cp poc-app/catalog-chat-plugin/. openclaw-gateway:/home/node/.openclaw/digitech-catalog-chat/
+docker compose -f compose.yaml -f compose.integrations.yaml exec -T openclaw-gateway node /opt/poc/configure-gateway.mjs --host-api --catalog-chat
+```
+
+Mở [Control UI](http://127.0.0.1:18792), chọn **Content Agent** và mở phiên mới. Dán một câu theo nhu cầu thực tế, ví dụ:
+
+```text
+Bên mình có giải pháp nào giúp viết nội dung trên Zalo không?
+```
+
+```text
+Viết 5 bản nháp giới thiệu giải pháp tạo nội dung trên Zalo.
+```
+
+Với catalog Omni mẫu, câu đầu tìm **DigiZaloAI Content**, câu sau trả bản nháp theo năm kênh. Khi có nhiều kết quả gần nhau, chat đưa lựa chọn hoặc hỏi thêm. Plugin chỉ kích hoạt cho Control UI của Content Agent. Nội dung trả về lấy từ catalog local và có thể dùng Qwen3 mặc định cho những câu ngoài catalog. [OpenClaw plugin hooks](https://docs.openclaw.ai/plugins/hooks)
+
+## 4. Đối chiếu theo mã khi cần test kỹ thuật
 
 Mở [Control UI](http://127.0.0.1:18792), chọn **Content Agent** và mở phiên mới. Với câu hỏi tự nhiên, chọn **Qwen3 1.7B**. Thay `DT-DV-001` bằng mã trong file của anh rồi gửi:
 
