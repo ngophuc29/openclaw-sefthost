@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { createVideoJobs } from './video-jobs.mjs';
 import { saveContentDraft } from './wordpress-video.mjs';
 import { briefSchema, channels, formatDrafts, loadProductCatalog, lookupProduct, outputSchema, resolveBrief } from './content-brief.mjs';
+import { replyToCatalogPrompt } from './catalog-chat.mjs';
 
 const token = process.env.POC_API_TOKEN;
 const reviewToken = process.env.POC_REVIEW_TOKEN;
@@ -357,6 +358,15 @@ Param('name')(VideoController.prototype, 'asset', 2);
 Module({ controllers: [PocController, VideoController] })(PocModule);
 const app = await NestFactory.create(PocModule, { logger: ['error', 'warn'] });
 const express = app.getHttpAdapter().getInstance();
+const catalogChatInput = z.object({ message: z.string().trim().min(1).max(4000) }).strict();
+express.post('/catalog/chat', (req, res, next) => {
+  if (!authorized(req.headers.authorization, token)) return res.status(401).json({ error: 'Unauthorized' });
+  return next();
+}, json({ limit: '32kb' }), (req, res) => {
+  const input = catalogChatInput.safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: 'Invalid catalog question' });
+  return res.json({ text: replyToCatalogPrompt(input.data.message) ?? null });
+});
 express.all('/mcp', (req, res, next) => {
   if (!authorized(req.headers.authorization, token)) return res.status(401).json({ error: 'Unauthorized' });
   return next();

@@ -52,6 +52,10 @@ export function lookupProduct(productId) {
   return importedCatalog.get(productId) ?? catalog.get(productId);
 }
 
+export function listCatalogProducts() {
+  return [...importedCatalog.values(), ...catalog.values()];
+}
+
 export function resolveBrief(brief) {
   const imported = importedCatalog.get(brief.productId);
   const product = imported

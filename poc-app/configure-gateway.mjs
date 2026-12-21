@@ -43,6 +43,22 @@ const allow = JSON.parse(configured.stdout);
 const mcpTools = patch.mcp.servers.digitech.toolFilter.include.map((tool) => `digitech__${tool}`);
 patch.tools = { allow: [...new Set([...allow, ...mcpTools])] };
 
+if (process.argv.includes('--catalog-chat')) {
+  const existing = spawnSync(process.execPath, ['dist/index.js', 'config', 'get', 'plugins', '--json'], { encoding: 'utf8' });
+  if (existing.status !== 0 && !`${existing.stdout}${existing.stderr}`.includes('Config path is valid but unset')) {
+    throw new Error('The Gateway plugin configuration could not be read');
+  }
+  const plugins = existing.status === 0 ? JSON.parse(existing.stdout) : {};
+  const id = 'digitech-catalog-chat';
+  const path = join(process.env.OPENCLAW_STATE_DIR ?? '/home/node/.openclaw', id);
+  const url = new URL('/catalog/chat', patch.mcp.servers.digitech.url).href;
+  patch.plugins = {
+    ...(plugins.allow?.length && { allow: [...new Set([...plugins.allow, id])] }),
+    load: { paths: [...new Set([...(plugins.load?.paths ?? []), path])] },
+    entries: { [id]: { enabled: true, hooks: { allowConversationAccess: true }, config: { catalogUrl: url } } },
+  };
+}
+
 if (process.argv.includes('--local-models')) {
   patch.models = { providers: { ollama: {
     api: 'ollama',

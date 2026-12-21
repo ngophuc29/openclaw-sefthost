@@ -1,0 +1,15 @@
+{
+  "id": "digitech-catalog-chat",
+  "name": "DigiTech Catalog Chat",
+  "description": "Answer product queries from the local DigiTech catalog.",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "catalogUrl": {
+        "enum": ["http://host.docker.internal:18822/catalog/chat", "http://poc-api:18820/catalog/chat"]
+      }
+    },
+    "required": ["catalogUrl"]
+  }
+}
